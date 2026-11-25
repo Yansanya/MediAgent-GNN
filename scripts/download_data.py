@@ -283,7 +283,6 @@ def ensure_file(
                 sha256=digest_file(dest, "sha256"),
                 downloaded_from=previous.get(key, {}).get("downloaded_from"),
             )
-            record["status"] = "verified"
             return record
         if verify_only:
             print(f"[失败] {key}：{'；'.join(problems) or '需要重新下载'}")
@@ -318,7 +317,6 @@ def ensure_file(
             size = dest.stat().st_size
             print(f"[完成] {key}  {size / 1e6:.1f} MB，{elapsed:.1f}s", flush=True)
             record.update(bytes=size, sha256=digest_file(dest, "sha256"), downloaded_from=url)
-            record["status"] = "downloaded"
             return record
 
     raise DownloadError(f"{key} 的所有下载地址均失败：\n  " + "\n  ".join(failures))
@@ -420,12 +418,10 @@ def main() -> int:
 
     raw_dir = args.data_dir / "raw"
     manifest_path = args.data_dir / "manifest.json"
-    previous = {}
+    old_manifest = {}
     if manifest_path.exists():
-        previous = {
-            f"{f['dataset']}/{f['path']}": f
-            for f in json.loads(manifest_path.read_text("utf-8"))["files"]
-        }
+        old_manifest = json.loads(manifest_path.read_text("utf-8"))
+    previous = {f"{f['dataset']}/{f['path']}": f for f in old_manifest.get("files", [])}
 
     if not args.verify_only:
         raw_dir.mkdir(parents=True, exist_ok=True)
@@ -455,8 +451,7 @@ def main() -> int:
         print("\n以下文件处理失败：\n  " + "\n  ".join(failures), file=sys.stderr)
         return 1
     if not args.verify_only:
-        manifest = {
-            "generated_at": datetime.now(UTC).isoformat(timespec="seconds"),
+        content = {
             "datasets": {
                 "openkg_diseasekg": {"page": OPENKG_PAGE},
                 "medqa": {
@@ -470,6 +465,16 @@ def main() -> int:
             },
             "files": sorted(records, key=lambda r: (r["dataset"], r["path"])),
             "archives": archives,
+        }
+        # 内容没变时沿用原来的时间戳，免得每次运行都让清单产生改动
+        unchanged = all(old_manifest.get(key) == value for key, value in content.items())
+        manifest = {
+            "generated_at": (
+                old_manifest.get("generated_at")
+                if unchanged
+                else datetime.now(UTC).isoformat(timespec="seconds")
+            ),
+            **content,
         }
         manifest_path.write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", "utf-8")
         print(
