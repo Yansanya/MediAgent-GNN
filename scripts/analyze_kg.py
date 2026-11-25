@@ -26,6 +26,7 @@ import networkx as nx
 
 from mediagent_gnn import kg as kgio
 from mediagent_gnn.plotting import save_figure, use_chinese_font
+from mediagent_gnn.report import describe, frac, md_table, pct, yes_no
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 
@@ -35,29 +36,6 @@ CORE_RELATIONS = ("has_symptom", "common_drug", "recommand_drug", "acompany_with
 
 # 官方帮助文档给出的规模，用于核对下载数据的完整性
 OFFICIAL_COUNTS = {"diseases": 8808, "entities": 44656, "relations": 312159}
-
-# 人工检查症状词表时发现的爬虫噪声：多为源网页里"驻站医生"的人名或残片
-KNOWN_NOISE_SYMPTOMS = frozenset(
-    {
-        "驻站医",
-        "衣玉品",
-        "闫铁",
-        "官爵银",
-        "代超",
-        "商鲁翔",
-        "岳军",
-        "毓卓",
-        "医生",
-        "医师",
-        "Doc",
-        "TOM",
-        "Irl",
-        "WUJ",
-        "HGX",
-        "XYW",
-        "C",
-    }
-)
 
 TYPE_NAMES = {
     "Disease": "疾病",
@@ -95,46 +73,6 @@ FIELD_NAMES = {
 
 SAMPLE_SIZE = 300  # 邻域大小统计的抽样数
 SEED = 0
-
-
-# ---------------------------------------------------------------- 小工具
-
-
-def quantile(ordered: list, q: float):
-    return ordered[min(len(ordered) - 1, round(q * (len(ordered) - 1)))]
-
-
-def describe(values: list) -> dict:
-    """一组数值的常用统计量。"""
-    if not values:
-        return {"n": 0}
-    ordered = sorted(values)
-    return {
-        "n": len(ordered),
-        "min": ordered[0],
-        "median": statistics.median(ordered),
-        "mean": round(statistics.fmean(ordered), 2),
-        "p95": quantile(ordered, 0.95),
-        "max": ordered[-1],
-    }
-
-
-def pct(part: int, whole: int) -> str:
-    return f"{part / whole * 100:.1f}%"
-
-
-def frac(value: float) -> str:
-    return f"{value * 100:.1f}%"
-
-
-def yes_no(ok: bool) -> str:
-    return "✓" if ok else "✗"
-
-
-def md_table(headers: list, rows: list) -> str:
-    lines = ["| " + " | ".join(headers) + " |", "|" + "|".join(["---"] * len(headers)) + "|"]
-    lines += ["| " + " | ".join(str(c) for c in row) + " |" for row in rows]
-    return "\n".join(lines)
 
 
 # ---------------------------------------------------------------- 字段完整性
@@ -265,7 +203,7 @@ def quality_checks(diseases, entities, triples) -> dict:
         normalization[label] = {
             "changed_by_normalization": len(changed),
             "changed_examples": changed[:5],
-            "merged_by_normalization": [sorted(g) for g in groups.values() if len(g) > 1],
+            "merged_by_normalization": sorted(sorted(g) for g in groups.values() if len(g) > 1),
         }
     out["normalization"] = normalization
 
@@ -295,7 +233,9 @@ def quality_checks(diseases, entities, triples) -> dict:
 
     degree = collections.Counter(s for d in diseases for s in set(d.get("symptom") or []))
     punctuated = {s for s in degree if re.search(r"[，。、；：,.!?！？()（）]", s)}
-    noise = sorted((s for s in KNOWN_NOISE_SYMPTOMS if s in degree), key=lambda s: -degree[s])
+    noise = sorted(
+        (s for s in kgio.KNOWN_NOISE_SYMPTOMS if s in degree), key=lambda s: (-degree[s], s)
+    )
     out["symptom_vocabulary"] = {
         "unique": len(degree),
         "degree_1": sum(1 for n in degree.values() if n == 1),
@@ -374,7 +314,7 @@ def graph_stats(diseases, entities, triples, rng) -> tuple[dict, dict]:
         "count": len(components),
         "largest": len(largest),
         "isolated_nodes": sum(1 for c in components if len(c) == 1),
-        "largest_by_type": dict(collections.Counter(n[0] for n in largest)),
+        "largest_by_type": dict(sorted(collections.Counter(n[0] for n in largest).items())),
         "largest_disease_share": round(
             sum(1 for n in largest if n[0] == "Disease") / len(nodes_of["Disease"]), 4
         ),
@@ -415,7 +355,9 @@ def retrieval_sanity(diseases, rng, n_queries: int = 1500) -> dict:
       partial  只取疾病症状中随机的 k 个：用户只说出一部分症状
     已知噪声症状不作为查询词。
     """
-    symptoms = {d["name"]: set(d.get("symptom") or []) - KNOWN_NOISE_SYMPTOMS for d in diseases}
+    symptoms = {
+        d["name"]: set(d.get("symptom") or []) - kgio.KNOWN_NOISE_SYMPTOMS for d in diseases
+    }
     by_symptom = collections.defaultdict(list)
     for name, ss in symptoms.items():
         for s in ss:

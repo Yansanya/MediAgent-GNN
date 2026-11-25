@@ -817,7 +817,7 @@
           "diseases": 1
         },
         {
-          "name": "商鲁翔",
+          "name": "TOM",
           "diseases": 1
         },
         {
@@ -825,11 +825,15 @@
           "diseases": 1
         },
         {
-          "name": "TOM",
+          "name": "保密",
+          "diseases": 1
+        },
+        {
+          "name": "商鲁翔",
           "diseases": 1
         }
       ],
-      "known_noise_edges": 1109,
+      "known_noise_edges": 1110,
       "truncated_with_ellipsis": 355,
       "ascii_only": [
         "C",
@@ -930,8 +934,8 @@
       "isolated_nodes": 1,
       "largest_by_type": {
         "Disease": 8806,
-        "Symptom": 5998,
-        "Drug": 3828
+        "Drug": 3828,
+        "Symptom": 5998
       },
       "largest_disease_share": 0.9999
     },

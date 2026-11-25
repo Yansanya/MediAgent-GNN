@@ -5,11 +5,15 @@ from __future__ import annotations
 import json
 from dataclasses import dataclass
 from pathlib import Path
+from string import ascii_uppercase
 
 # data_clean/questions 下的题目文件：语言版本 -> {划分: 相对路径}
-#   Mainland  中国大陆执业医师考试题（简体中文），每题 5 个选项
-#   US        美国 USMLE 题目（英文），每题 4~6 个选项；train/dev/test 即其中的 4 选项子集
-#   Taiwan    台湾考试题（繁体中文），每题 4 个选项
+#   Mainland          中国大陆执业医师考试题（简体中文），每题 5 个选项
+#   Mainland-4options 同一批题的 4 选项版
+#   US                美国 USMLE 题目（英文），每题 5 个选项（部分由更多选项删减而来）
+#   US-4options       同一批题的 4 选项版；官方只随 MetaMap 短语文件一起发布，文件名带 phrases
+#   Taiwan            台湾考试题（繁体中文），每题 4 个选项
+#   Taiwan-zh         台湾题的简体中文转写版
 QUESTION_FILES = {
     "Mainland": {
         "train": "Mainland/train.jsonl",
@@ -26,12 +30,16 @@ QUESTION_FILES = {
         "dev": "US/dev.jsonl",
         "test": "US/test.jsonl",
     },
+    "US-4options": {
+        "train": "US/4_options/phrases_no_exclude_train.jsonl",
+        "dev": "US/4_options/phrases_no_exclude_dev.jsonl",
+        "test": "US/4_options/phrases_no_exclude_test.jsonl",
+    },
     "Taiwan": {
         "train": "Taiwan/train.jsonl",
         "dev": "Taiwan/dev.jsonl",
         "test": "Taiwan/test.jsonl",
     },
-    # 台湾题的简体中文转写版
     "Taiwan-zh": {
         "train": "Taiwan/tw_translated_jsonl/zh/train-2zh.jsonl",
         "dev": "Taiwan/tw_translated_jsonl/zh/dev-2zh.jsonl",
@@ -39,7 +47,8 @@ QUESTION_FILES = {
     },
 }
 
-# 题库全量文件（options 为列表、answer 为字母），用于与划分文件对账
+# 题库全量文件（answer 是正确选项的字母），用于与划分文件对账。
+# 大陆、台湾题库的 options 是不带字母的列表，美国题库的 options 是带字母的字典。
 QBANK_FILES = {
     "Mainland": "Mainland/chinese_qbank.jsonl",
     "US": "US/US_qbank.jsonl",
@@ -67,28 +76,47 @@ class Question:
         return [text for _, text in self.options]
 
 
-def read_questions(path: Path) -> list[Question]:
-    """读取一个 jsonl 文件（官方划分文件格式）里的全部题目。"""
+def _reject_constant(value: str) -> None:
+    raise ValueError(f"非法的 JSON 常量 {value}")
+
+
+def read_questions(path: Path, *, strict: bool = True) -> list[Question]:
+    """读取一个 jsonl 文件里的全部题目。
+
+    题库全量文件里有少量 NaN 这样的非法 JSON 常量（官方划分文件里没有）。strict=True 时
+    遇到就报错并指出行号；否则按 Python 的 float 保留原值，交给调用方处理。
+    """
+    parse_constant = _reject_constant if strict else float
     questions = []
     with path.open(encoding="utf-8") as f:
-        for line in f:
-            if line.strip():
-                questions.append(_parse(line))
+        for lineno, line in enumerate(f, 1):
+            if not line.strip():
+                continue
+            try:
+                record = json.loads(line, parse_constant=parse_constant)
+            except ValueError as exc:
+                raise ValueError(f"{path} 第 {lineno} 行：{exc}") from exc
+            questions.append(_parse(record))
     return questions
 
 
-def _parse(line: str) -> Question:
-    d = json.loads(line)
+def _parse(d: dict) -> Question:
+    """把一条记录转成 Question。
+
+    划分文件里 answer 是正确选项的内容，并带有 answer_idx；
+    题库全量文件里 answer 是正确选项的字母。
+    """
     options = d["options"]
     if isinstance(options, dict):
         pairs = sorted(options.items())
-    else:  # 题库全量文件：options 是列表
-        keys = "ABCDEFG"
-        pairs = sorted(zip(keys, options, strict=True))
+    else:  # 大陆、台湾的题库全量文件：options 是不带字母的列表
+        pairs = sorted(zip(ascii_uppercase[: len(options)], options, strict=True))
     key = d.get("answer_idx")
-    text = d["answer"]
-    if key is None:  # 题库全量文件：answer 是字母
-        key, text = text, dict(pairs)[text]
+    if key is None:
+        key = d["answer"]
+        text = dict(pairs)[key]
+    else:
+        text = d["answer"]
     return Question(
         question=d["question"],
         options=tuple(pairs),

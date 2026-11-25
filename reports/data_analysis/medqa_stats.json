@@ -1,0 +1,1289 @@
+{
+  "splits": {
+    "Mainland": {
+      "train": {
+        "n": 27400,
+        "options_per_question": {
+          "5": 27400
+        },
+        "answer_keys": {
+          "A": 4863,
+          "B": 5581,
+          "C": 5903,
+          "D": 5980,
+          "E": 5073
+        },
+        "question_chars": {
+          "n": 27400,
+          "min": 7,
+          "median": 24.0,
+          "mean": 45.54,
+          "p95": 133,
+          "max": 325
+        },
+        "option_chars": {
+          "n": 137000,
+          "min": 1,
+          "median": 6.0,
+          "mean": 7.29,
+          "p95": 17,
+          "max": 100
+        },
+        "case_questions": null
+      },
+      "dev": {
+        "n": 3425,
+        "options_per_question": {
+          "5": 3425
+        },
+        "answer_keys": {
+          "A": 613,
+          "B": 690,
+          "C": 758,
+          "D": 729,
+          "E": 635
+        },
+        "question_chars": {
+          "n": 3425,
+          "min": 8,
+          "median": 25,
+          "mean": 46.63,
+          "p95": 133,
+          "max": 333
+        },
+        "option_chars": {
+          "n": 17125,
+          "min": 1,
+          "median": 6,
+          "mean": 7.23,
+          "p95": 17,
+          "max": 66
+        },
+        "case_questions": null
+      },
+      "test": {
+        "n": 3426,
+        "options_per_question": {
+          "5": 3426
+        },
+        "answer_keys": {
+          "A": 601,
+          "B": 727,
+          "C": 730,
+          "D": 735,
+          "E": 633
+        },
+        "question_chars": {
+          "n": 3426,
+          "min": 9,
+          "median": 24.0,
+          "mean": 45.94,
+          "p95": 136,
+          "max": 267
+        },
+        "option_chars": {
+          "n": 17130,
+          "min": 1,
+          "median": 6.0,
+          "mean": 7.34,
+          "p95": 18,
+          "max": 65
+        },
+        "case_questions": null
+      }
+    },
+    "Mainland-4options": {
+      "train": {
+        "n": 27400,
+        "options_per_question": {
+          "4": 27400
+        },
+        "answer_keys": {
+          "A": 6273,
+          "B": 7155,
+          "C": 7408,
+          "D": 6564
+        },
+        "question_chars": {
+          "n": 27400,
+          "min": 7,
+          "median": 24.0,
+          "mean": 45.54,
+          "p95": 133,
+          "max": 325
+        },
+        "option_chars": {
+          "n": 109600,
+          "min": 1,
+          "median": 6.0,
+          "mean": 7.32,
+          "p95": 17,
+          "max": 81
+        },
+        "case_questions": 7337
+      },
+      "dev": {
+        "n": 3425,
+        "options_per_question": {
+          "4": 3425
+        },
+        "answer_keys": {
+          "A": 770,
+          "B": 927,
+          "C": 895,
+          "D": 833
+        },
+        "question_chars": {
+          "n": 3425,
+          "min": 8,
+          "median": 25,
+          "mean": 46.63,
+          "p95": 133,
+          "max": 333
+        },
+        "option_chars": {
+          "n": 13700,
+          "min": 1,
+          "median": 6.0,
+          "mean": 7.28,
+          "p95": 17,
+          "max": 66
+        },
+        "case_questions": 956
+      },
+      "test": {
+        "n": 3426,
+        "options_per_question": {
+          "4": 3426
+        },
+        "answer_keys": {
+          "A": 779,
+          "B": 926,
+          "C": 902,
+          "D": 819
+        },
+        "question_chars": {
+          "n": 3426,
+          "min": 9,
+          "median": 24.0,
+          "mean": 45.94,
+          "p95": 136,
+          "max": 267
+        },
+        "option_chars": {
+          "n": 13704,
+          "min": 1,
+          "median": 6.0,
+          "mean": 7.4,
+          "p95": 18,
+          "max": 65
+        },
+        "case_questions": 896
+      }
+    },
+    "US": {
+      "train": {
+        "n": 10178,
+        "options_per_question": {
+          "5": 10178
+        },
+        "answer_keys": {
+          "A": 2031,
+          "B": 2184,
+          "C": 2086,
+          "D": 2036,
+          "E": 1841
+        },
+        "question_chars": {
+          "n": 10178,
+          "min": 66,
+          "median": 694.0,
+          "mean": 724.12,
+          "p95": 1206,
+          "max": 3577
+        },
+        "option_chars": {
+          "n": 50890,
+          "min": 1,
+          "median": 22.0,
+          "mean": 26.83,
+          "p95": 64,
+          "max": 251
+        },
+        "case_questions": null
+      },
+      "dev": {
+        "n": 1272,
+        "options_per_question": {
+          "5": 1272
+        },
+        "answer_keys": {
+          "A": 256,
+          "B": 279,
+          "C": 245,
+          "D": 278,
+          "E": 214
+        },
+        "question_chars": {
+          "n": 1272,
+          "min": 83,
+          "median": 700.0,
+          "mean": 724.35,
+          "p95": 1204,
+          "max": 2279
+        },
+        "option_chars": {
+          "n": 6360,
+          "min": 1,
+          "median": 22.0,
+          "mean": 26.77,
+          "p95": 64,
+          "max": 235
+        },
+        "case_questions": null
+      },
+      "test": {
+        "n": 1273,
+        "options_per_question": {
+          "5": 1273
+        },
+        "answer_keys": {
+          "A": 273,
+          "B": 277,
+          "C": 252,
+          "D": 269,
+          "E": 202
+        },
+        "question_chars": {
+          "n": 1273,
+          "min": 67,
+          "median": 715,
+          "mean": 745.58,
+          "p95": 1235,
+          "max": 3543
+        },
+        "option_chars": {
+          "n": 6365,
+          "min": 1,
+          "median": 22,
+          "mean": 26.7,
+          "p95": 65,
+          "max": 223
+        },
+        "case_questions": null
+      }
+    },
+    "US-4options": {
+      "train": {
+        "n": 10178,
+        "options_per_question": {
+          "4": 10178
+        },
+        "answer_keys": {
+          "A": 2584,
+          "B": 2654,
+          "C": 2557,
+          "D": 2383
+        },
+        "question_chars": {
+          "n": 10178,
+          "min": 66,
+          "median": 694.0,
+          "mean": 724.12,
+          "p95": 1206,
+          "max": 3577
+        },
+        "option_chars": {
+          "n": 40712,
+          "min": 1,
+          "median": 22.0,
+          "mean": 26.85,
+          "p95": 64,
+          "max": 251
+        },
+        "case_questions": null
+      },
+      "dev": {
+        "n": 1272,
+        "options_per_question": {
+          "4": 1272
+        },
+        "answer_keys": {
+          "A": 330,
+          "B": 316,
+          "C": 352,
+          "D": 274
+        },
+        "question_chars": {
+          "n": 1272,
+          "min": 83,
+          "median": 700.0,
+          "mean": 724.35,
+          "p95": 1204,
+          "max": 2279
+        },
+        "option_chars": {
+          "n": 5088,
+          "min": 1,
+          "median": 22.0,
+          "mean": 26.98,
+          "p95": 65,
+          "max": 235
+        },
+        "case_questions": null
+      },
+      "test": {
+        "n": 1273,
+        "options_per_question": {
+          "4": 1273
+        },
+        "answer_keys": {
+          "A": 353,
+          "B": 309,
+          "C": 346,
+          "D": 265
+        },
+        "question_chars": {
+          "n": 1273,
+          "min": 67,
+          "median": 715,
+          "mean": 745.58,
+          "p95": 1235,
+          "max": 3543
+        },
+        "option_chars": {
+          "n": 5092,
+          "min": 1,
+          "median": 22.0,
+          "mean": 26.75,
+          "p95": 65,
+          "max": 166
+        },
+        "case_questions": null
+      }
+    },
+    "Taiwan": {
+      "train": {
+        "n": 11298,
+        "options_per_question": {
+          "4": 11298
+        },
+        "answer_keys": {
+          "A": 2435,
+          "B": 2903,
+          "C": 3115,
+          "D": 2845
+        },
+        "question_chars": {
+          "n": 11298,
+          "min": 4,
+          "median": 44.0,
+          "mean": 60.88,
+          "p95": 163,
+          "max": 1950
+        },
+        "option_chars": {
+          "n": 45192,
+          "min": 0,
+          "median": 18.0,
+          "mean": 20.58,
+          "p95": 51,
+          "max": 210
+        },
+        "case_questions": null
+      },
+      "dev": {
+        "n": 1412,
+        "options_per_question": {
+          "4": 1412
+        },
+        "answer_keys": {
+          "A": 286,
+          "B": 365,
+          "C": 410,
+          "D": 351
+        },
+        "question_chars": {
+          "n": 1412,
+          "min": 4,
+          "median": 45.0,
+          "mean": 60.73,
+          "p95": 157,
+          "max": 378
+        },
+        "option_chars": {
+          "n": 5648,
+          "min": 1,
+          "median": 18.0,
+          "mean": 20.7,
+          "p95": 51,
+          "max": 118
+        },
+        "case_questions": null
+      },
+      "test": {
+        "n": 1413,
+        "options_per_question": {
+          "4": 1413
+        },
+        "answer_keys": {
+          "A": 335,
+          "B": 373,
+          "C": 365,
+          "D": 340
+        },
+        "question_chars": {
+          "n": 1413,
+          "min": 3,
+          "median": 46,
+          "mean": 62.25,
+          "p95": 161,
+          "max": 345
+        },
+        "option_chars": {
+          "n": 5652,
+          "min": 1,
+          "median": 18.0,
+          "mean": 21.1,
+          "p95": 52,
+          "max": 166
+        },
+        "case_questions": null
+      }
+    },
+    "Taiwan-zh": {
+      "train": {
+        "n": 11298,
+        "options_per_question": {
+          "4": 11298
+        },
+        "answer_keys": {
+          "A": 2435,
+          "B": 2903,
+          "C": 3115,
+          "D": 2845
+        },
+        "question_chars": {
+          "n": 11298,
+          "min": 2,
+          "median": 44.0,
+          "mean": 60.6,
+          "p95": 162,
+          "max": 1762
+        },
+        "option_chars": {
+          "n": 45192,
+          "min": 1,
+          "median": 17.0,
+          "mean": 20.45,
+          "p95": 51,
+          "max": 207
+        },
+        "case_questions": 2406
+      },
+      "dev": {
+        "n": 1412,
+        "options_per_question": {
+          "4": 1412
+        },
+        "answer_keys": {
+          "A": 286,
+          "B": 365,
+          "C": 410,
+          "D": 351
+        },
+        "question_chars": {
+          "n": 1412,
+          "min": 2,
+          "median": 45.0,
+          "mean": 60.47,
+          "p95": 156,
+          "max": 378
+        },
+        "option_chars": {
+          "n": 5648,
+          "min": 1,
+          "median": 17.0,
+          "mean": 20.59,
+          "p95": 51,
+          "max": 118
+        },
+        "case_questions": 306
+      },
+      "test": {
+        "n": 1413,
+        "options_per_question": {
+          "4": 1413
+        },
+        "answer_keys": {
+          "A": 335,
+          "B": 373,
+          "C": 365,
+          "D": 340
+        },
+        "question_chars": {
+          "n": 1413,
+          "min": 2,
+          "median": 46,
+          "mean": 61.99,
+          "p95": 161,
+          "max": 343
+        },
+        "option_chars": {
+          "n": 5652,
+          "min": 1,
+          "median": 18.0,
+          "mean": 20.97,
+          "p95": 52,
+          "max": 168
+        },
+        "case_questions": 327
+      }
+    }
+  },
+  "integrity": {
+    "Mainland": {
+      "train": {
+        "answer_text_mismatch": 0,
+        "duplicate_question_rows": 1606,
+        "duplicate_item_rows": 1061
+      },
+      "dev": {
+        "answer_text_mismatch": 0,
+        "duplicate_question_rows": 27,
+        "duplicate_item_rows": 20
+      },
+      "test": {
+        "answer_text_mismatch": 0,
+        "duplicate_question_rows": 30,
+        "duplicate_item_rows": 22
+      }
+    },
+    "Mainland-4options": {
+      "train": {
+        "answer_text_mismatch": 0,
+        "duplicate_question_rows": 1606,
+        "duplicate_item_rows": 269
+      },
+      "dev": {
+        "answer_text_mismatch": 0,
+        "duplicate_question_rows": 27,
+        "duplicate_item_rows": 3
+      },
+      "test": {
+        "answer_text_mismatch": 0,
+        "duplicate_question_rows": 30,
+        "duplicate_item_rows": 8
+      }
+    },
+    "US": {
+      "train": {
+        "answer_text_mismatch": 0,
+        "duplicate_question_rows": 2,
+        "duplicate_item_rows": 0
+      },
+      "dev": {
+        "answer_text_mismatch": 0,
+        "duplicate_question_rows": 0,
+        "duplicate_item_rows": 0
+      },
+      "test": {
+        "answer_text_mismatch": 0,
+        "duplicate_question_rows": 0,
+        "duplicate_item_rows": 0
+      }
+    },
+    "US-4options": {
+      "train": {
+        "answer_text_mismatch": 0,
+        "duplicate_question_rows": 2,
+        "duplicate_item_rows": 0
+      },
+      "dev": {
+        "answer_text_mismatch": 0,
+        "duplicate_question_rows": 0,
+        "duplicate_item_rows": 0
+      },
+      "test": {
+        "answer_text_mismatch": 0,
+        "duplicate_question_rows": 0,
+        "duplicate_item_rows": 0
+      }
+    },
+    "Taiwan": {
+      "train": {
+        "answer_text_mismatch": 0,
+        "duplicate_question_rows": 32,
+        "duplicate_item_rows": 0
+      },
+      "dev": {
+        "answer_text_mismatch": 0,
+        "duplicate_question_rows": 1,
+        "duplicate_item_rows": 0
+      },
+      "test": {
+        "answer_text_mismatch": 0,
+        "duplicate_question_rows": 0,
+        "duplicate_item_rows": 0
+      }
+    },
+    "Taiwan-zh": {
+      "train": {
+        "answer_text_mismatch": 0,
+        "duplicate_question_rows": 32,
+        "duplicate_item_rows": 0
+      },
+      "dev": {
+        "answer_text_mismatch": 0,
+        "duplicate_question_rows": 1,
+        "duplicate_item_rows": 0
+      },
+      "test": {
+        "answer_text_mismatch": 0,
+        "duplicate_question_rows": 0,
+        "duplicate_item_rows": 0
+      }
+    }
+  },
+  "overlap": {
+    "Mainland": {
+      "train&dev": {
+        "shared_question_rows": 383,
+        "shared_item_rows": 270
+      },
+      "train&test": {
+        "shared_question_rows": 379,
+        "shared_item_rows": 250
+      },
+      "dev&test": {
+        "shared_question_rows": 66,
+        "shared_item_rows": 38
+      }
+    },
+    "Mainland-4options": {
+      "train&dev": {
+        "shared_question_rows": 383,
+        "shared_item_rows": 73
+      },
+      "train&test": {
+        "shared_question_rows": 379,
+        "shared_item_rows": 66
+      },
+      "dev&test": {
+        "shared_question_rows": 66,
+        "shared_item_rows": 14
+      }
+    },
+    "US": {
+      "train&dev": {
+        "shared_question_rows": 0,
+        "shared_item_rows": 0
+      },
+      "train&test": {
+        "shared_question_rows": 0,
+        "shared_item_rows": 0
+      },
+      "dev&test": {
+        "shared_question_rows": 0,
+        "shared_item_rows": 0
+      }
+    },
+    "US-4options": {
+      "train&dev": {
+        "shared_question_rows": 0,
+        "shared_item_rows": 0
+      },
+      "train&test": {
+        "shared_question_rows": 0,
+        "shared_item_rows": 0
+      },
+      "dev&test": {
+        "shared_question_rows": 0,
+        "shared_item_rows": 0
+      }
+    },
+    "Taiwan": {
+      "train&dev": {
+        "shared_question_rows": 4,
+        "shared_item_rows": 0
+      },
+      "train&test": {
+        "shared_question_rows": 5,
+        "shared_item_rows": 0
+      },
+      "dev&test": {
+        "shared_question_rows": 1,
+        "shared_item_rows": 0
+      }
+    },
+    "Taiwan-zh": {
+      "train&dev": {
+        "shared_question_rows": 4,
+        "shared_item_rows": 0
+      },
+      "train&test": {
+        "shared_question_rows": 5,
+        "shared_item_rows": 0
+      },
+      "dev&test": {
+        "shared_question_rows": 1,
+        "shared_item_rows": 0
+      }
+    }
+  },
+  "qbank": {
+    "Mainland": {
+      "bank_n": 34253,
+      "bank_malformed_rows": 2,
+      "bank_options_per_question": {
+        "5": 34253
+      },
+      "bank_duplicate_question_rows": 2473,
+      "split_n": 34251,
+      "split_question_rows_found_in_bank": 34251,
+      "split_items_identical_to_bank": 34251,
+      "split_items_with_fewer_options_than_bank": 0,
+      "bank_rows_not_in_any_split": 1
+    },
+    "US": {
+      "bank_n": 14369,
+      "bank_malformed_rows": 0,
+      "bank_options_per_question": {
+        "4": 52,
+        "5": 11015,
+        "6": 1884,
+        "7": 916,
+        "8": 351,
+        "9": 111,
+        "10": 25,
+        "11": 10,
+        "12": 4,
+        "13": 1
+      },
+      "bank_duplicate_question_rows": 2,
+      "split_n": 12723,
+      "split_question_rows_found_in_bank": 12722,
+      "split_items_identical_to_bank": 9420,
+      "split_items_with_fewer_options_than_bank": 3302,
+      "bank_rows_not_in_any_split": 1647
+    },
+    "Taiwan": {
+      "bank_n": 14123,
+      "bank_malformed_rows": 0,
+      "bank_options_per_question": {
+        "4": 14123
+      },
+      "bank_duplicate_question_rows": 43,
+      "split_n": 14123,
+      "split_question_rows_found_in_bank": 14123,
+      "split_items_identical_to_bank": 14123,
+      "split_items_with_fewer_options_than_bank": 0,
+      "bank_rows_not_in_any_split": 0
+    }
+  },
+  "bigbio": {
+    "Mainland-4options": {
+      "train": {
+        "official": 27400,
+        "mirror": 27400,
+        "identical": true,
+        "only_official": 0,
+        "only_mirror": 0
+      },
+      "dev": {
+        "official": 3425,
+        "mirror": 3425,
+        "identical": true,
+        "only_official": 0,
+        "only_mirror": 0
+      },
+      "test": {
+        "official": 3426,
+        "mirror": 3426,
+        "identical": true,
+        "only_official": 0,
+        "only_mirror": 0
+      }
+    },
+    "US-4options": {
+      "train": {
+        "official": 10178,
+        "mirror": 10178,
+        "identical": true,
+        "only_official": 0,
+        "only_mirror": 0
+      },
+      "dev": {
+        "official": 1272,
+        "mirror": 1272,
+        "identical": true,
+        "only_official": 0,
+        "only_mirror": 0
+      },
+      "test": {
+        "official": 1273,
+        "mirror": 1273,
+        "identical": true,
+        "only_official": 0,
+        "only_mirror": 0
+      }
+    }
+  },
+  "types": {
+    "Mainland-4options": {
+      "诊断": {
+        "n": 4623,
+        "case_questions": 3497,
+        "question_chars": {
+          "n": 4623,
+          "min": 10,
+          "median": 85,
+          "mean": 88.14,
+          "p95": 166,
+          "max": 295
+        }
+      },
+      "治疗": {
+        "n": 4876,
+        "case_questions": 2276,
+        "question_chars": {
+          "n": 4876,
+          "min": 10,
+          "median": 47.0,
+          "mean": 62.83,
+          "p95": 153,
+          "max": 307
+        }
+      },
+      "检查": {
+        "n": 1274,
+        "case_questions": 719,
+        "question_chars": {
+          "n": 1274,
+          "min": 12,
+          "median": 62.0,
+          "mean": 69.08,
+          "p95": 160,
+          "max": 280
+        }
+      },
+      "其他": {
+        "n": 23478,
+        "case_questions": 2697,
+        "question_chars": {
+          "n": 23478,
+          "min": 7,
+          "median": 22.0,
+          "mean": 32.5,
+          "p95": 103,
+          "max": 333
+        }
+      }
+    },
+    "Taiwan-zh": {
+      "诊断": {
+        "n": 1147,
+        "case_questions": 802,
+        "question_chars": {
+          "n": 1147,
+          "min": 6,
+          "median": 83,
+          "mean": 98.74,
+          "p95": 230,
+          "max": 493
+        }
+      },
+      "治疗": {
+        "n": 654,
+        "case_questions": 147,
+        "question_chars": {
+          "n": 654,
+          "min": 11,
+          "median": 46.0,
+          "mean": 62.21,
+          "p95": 165,
+          "max": 357
+        }
+      },
+      "检查": {
+        "n": 309,
+        "case_questions": 167,
+        "question_chars": {
+          "n": 309,
+          "min": 11,
+          "median": 64,
+          "mean": 80.34,
+          "p95": 190,
+          "max": 362
+        }
+      },
+      "其他": {
+        "n": 12013,
+        "case_questions": 1923,
+        "question_chars": {
+          "n": 12013,
+          "min": 2,
+          "median": 42,
+          "mean": 56.51,
+          "p95": 148,
+          "max": 1762
+        }
+      }
+    }
+  },
+  "meta_info": {
+    "Mainland-4options": [
+      [
+        "第一部分　历年真题",
+        7721
+      ],
+      [
+        "第六部分　儿科疾病",
+        3844
+      ],
+      [
+        "第三部分　精神神经系统疾病",
+        2314
+      ],
+      [
+        "病理学",
+        1677
+      ],
+      [
+        "生物化学",
+        1441
+      ],
+      [
+        "生理学",
+        1418
+      ],
+      [
+        "第四部分　运动系统疾病",
+        1371
+      ],
+      [
+        "医学免疫学",
+        1358
+      ],
+      [
+        "药理学",
+        1267
+      ],
+      [
+        "医学微生物学",
+        1254
+      ],
+      [
+        "第3篇　消化系统",
+        1199
+      ],
+      [
+        "第二部分　代谢、内分泌系统疾病",
+        1078
+      ],
+      [
+        "第八部分　其他疾病",
+        1077
+      ],
+      [
+        "第七部分　传染病、性传播疾病",
+        957
+      ],
+      [
+        "第一部分　血液系统疾病",
+        927
+      ]
+    ]
+  },
+  "kg_coverage": {
+    "Mainland-4options": {
+      "overall": {
+        "n": 34251,
+        "answer_disease": 3296,
+        "answer_symptom": 1096,
+        "answer_drug": 683,
+        "answer_linked": 4495,
+        "all_options_disease": 828,
+        "all_options_linked": 1118,
+        "no_option_linked": 25486,
+        "question_mentions_symptom": 9421,
+        "question_mentions_disease": 16953,
+        "diagnosis_answer_disease": 1704,
+        "diagnosis_answer_disease_with_symptom_evidence": 429
+      },
+      "by_type": {
+        "诊断": {
+          "n": 4623,
+          "answer_disease": 1704,
+          "answer_symptom": 337,
+          "answer_drug": 8,
+          "answer_linked": 1821,
+          "all_options_disease": 488,
+          "all_options_linked": 589,
+          "no_option_linked": 1658,
+          "question_mentions_symptom": 3238,
+          "question_mentions_disease": 3133,
+          "diagnosis_answer_disease": 1704,
+          "diagnosis_answer_disease_with_symptom_evidence": 429
+        },
+        "治疗": {
+          "n": 4876,
+          "answer_disease": 69,
+          "answer_symptom": 25,
+          "answer_drug": 427,
+          "answer_linked": 507,
+          "all_options_disease": 21,
+          "all_options_linked": 63,
+          "no_option_linked": 3786,
+          "question_mentions_symptom": 1957,
+          "question_mentions_disease": 3135,
+          "diagnosis_answer_disease": 0,
+          "diagnosis_answer_disease_with_symptom_evidence": 0
+        },
+        "检查": {
+          "n": 1274,
+          "answer_disease": 25,
+          "answer_symptom": 10,
+          "answer_drug": 2,
+          "answer_linked": 37,
+          "all_options_disease": 3,
+          "all_options_linked": 4,
+          "no_option_linked": 1192,
+          "question_mentions_symptom": 656,
+          "question_mentions_disease": 825,
+          "diagnosis_answer_disease": 0,
+          "diagnosis_answer_disease_with_symptom_evidence": 0
+        },
+        "其他": {
+          "n": 23478,
+          "answer_disease": 1498,
+          "answer_symptom": 724,
+          "answer_drug": 246,
+          "answer_linked": 2130,
+          "all_options_disease": 316,
+          "all_options_linked": 462,
+          "no_option_linked": 18850,
+          "question_mentions_symptom": 3570,
+          "question_mentions_disease": 9860,
+          "diagnosis_answer_disease": 0,
+          "diagnosis_answer_disease_with_symptom_evidence": 0
+        }
+      },
+      "by_split": {
+        "train": {
+          "n": 27400,
+          "answer_disease": 2675,
+          "answer_symptom": 885,
+          "answer_drug": 546,
+          "answer_linked": 3628,
+          "all_options_disease": 657,
+          "all_options_linked": 876,
+          "no_option_linked": 20324,
+          "question_mentions_symptom": 7546,
+          "question_mentions_disease": 13546,
+          "diagnosis_answer_disease": 1361,
+          "diagnosis_answer_disease_with_symptom_evidence": 357
+        },
+        "dev": {
+          "n": 3425,
+          "answer_disease": 306,
+          "answer_symptom": 105,
+          "answer_drug": 68,
+          "answer_linked": 430,
+          "all_options_disease": 77,
+          "all_options_linked": 114,
+          "no_option_linked": 2593,
+          "question_mentions_symptom": 960,
+          "question_mentions_disease": 1703,
+          "diagnosis_answer_disease": 173,
+          "diagnosis_answer_disease_with_symptom_evidence": 39
+        },
+        "test": {
+          "n": 3426,
+          "answer_disease": 315,
+          "answer_symptom": 106,
+          "answer_drug": 69,
+          "answer_linked": 437,
+          "all_options_disease": 94,
+          "all_options_linked": 128,
+          "no_option_linked": 2569,
+          "question_mentions_symptom": 915,
+          "question_mentions_disease": 1704,
+          "diagnosis_answer_disease": 170,
+          "diagnosis_answer_disease_with_symptom_evidence": 33
+        }
+      },
+      "examples": [
+        {
+          "question": "女，32岁。有心脏病病史4年。最近感到心悸，听诊发现心率100次/分，心律绝对不齐，第一心音强弱不等，心尖部有舒张期隆隆样杂音。1．听诊的发现最可能是（　　）。",
+          "answer": "心房颤动",
+          "mentioned_symptoms_of_answer": [
+            "心悸"
+          ]
+        },
+        {
+          "question": "患者，男，50岁。反复胸闷、心悸5个月入院。体检发现心脏杂音，心脏M型超声心动图检查见二尖瓣瓣膜增厚、钙化、瓣膜僵硬。最可能的诊断是（　　）。",
+          "answer": "二尖瓣狭窄",
+          "mentioned_symptoms_of_answer": [
+            "心悸"
+          ]
+        },
+        {
+          "question": "男性，20岁，平素健康，淋雨后突发寒战、高热、头痛，第2天出现右侧胸痛、咳嗽、咳痰，胸片示右上肺大片实变影。2．最可能的诊断为（　　）。",
+          "answer": "大叶性肺炎",
+          "mentioned_symptoms_of_answer": [
+            "胸痛"
+          ]
+        },
+        {
+          "question": "女，31岁。1周前出院颈部痛和低热，未加注意，症状加重后来门诊检查，发现甲状腺明显肿大，触之疼痛，有结节先考虑的是（　　）。",
+          "answer": "亚急性甲状腺炎",
+          "mentioned_symptoms_of_answer": [
+            "低热"
+          ]
+        },
+        {
+          "question": "男，6岁。浮肿、尿色红2天入院。查体：颜面眼睑浮肿，心肺听诊无异常，尿常规有红细胞（＋＋＋），蛋白（＋），半月前患过扁桃体炎。2．若患儿在病程中出现精神萎靡，水肿加重，尿量减少，氮质血症，血钾增高和代谢性酸中毒，BP 120∕80mmHg，应首先考虑发生（　　）。",
+          "answer": "急性肾功能不全",
+          "mentioned_symptoms_of_answer": [
+            "氮质血症"
+          ]
+        }
+      ]
+    },
+    "Taiwan-zh": {
+      "overall": {
+        "n": 14123,
+        "answer_disease": 206,
+        "answer_symptom": 85,
+        "answer_drug": 25,
+        "answer_linked": 263,
+        "all_options_disease": 13,
+        "all_options_linked": 23,
+        "no_option_linked": 13397,
+        "question_mentions_symptom": 2611,
+        "question_mentions_disease": 4971,
+        "diagnosis_answer_disease": 43,
+        "diagnosis_answer_disease_with_symptom_evidence": 8
+      },
+      "by_type": {
+        "诊断": {
+          "n": 1147,
+          "answer_disease": 43,
+          "answer_symptom": 12,
+          "answer_drug": 3,
+          "answer_linked": 50,
+          "all_options_disease": 4,
+          "all_options_linked": 5,
+          "no_option_linked": 996,
+          "question_mentions_symptom": 557,
+          "question_mentions_disease": 624,
+          "diagnosis_answer_disease": 43,
+          "diagnosis_answer_disease_with_symptom_evidence": 8
+        },
+        "治疗": {
+          "n": 654,
+          "answer_disease": 6,
+          "answer_symptom": 1,
+          "answer_drug": 0,
+          "answer_linked": 6,
+          "all_options_disease": 0,
+          "all_options_linked": 0,
+          "no_option_linked": 639,
+          "question_mentions_symptom": 140,
+          "question_mentions_disease": 293,
+          "diagnosis_answer_disease": 0,
+          "diagnosis_answer_disease_with_symptom_evidence": 0
+        },
+        "检查": {
+          "n": 309,
+          "answer_disease": 2,
+          "answer_symptom": 0,
+          "answer_drug": 1,
+          "answer_linked": 3,
+          "all_options_disease": 0,
+          "all_options_linked": 0,
+          "no_option_linked": 289,
+          "question_mentions_symptom": 100,
+          "question_mentions_disease": 132,
+          "diagnosis_answer_disease": 0,
+          "diagnosis_answer_disease_with_symptom_evidence": 0
+        },
+        "其他": {
+          "n": 12013,
+          "answer_disease": 155,
+          "answer_symptom": 72,
+          "answer_drug": 21,
+          "answer_linked": 204,
+          "all_options_disease": 9,
+          "all_options_linked": 18,
+          "no_option_linked": 11473,
+          "question_mentions_symptom": 1814,
+          "question_mentions_disease": 3922,
+          "diagnosis_answer_disease": 0,
+          "diagnosis_answer_disease_with_symptom_evidence": 0
+        }
+      },
+      "by_split": {
+        "train": {
+          "n": 11298,
+          "answer_disease": 169,
+          "answer_symptom": 72,
+          "answer_drug": 20,
+          "answer_linked": 218,
+          "all_options_disease": 12,
+          "all_options_linked": 20,
+          "no_option_linked": 10711,
+          "question_mentions_symptom": 2067,
+          "question_mentions_disease": 3961,
+          "diagnosis_answer_disease": 35,
+          "diagnosis_answer_disease_with_symptom_evidence": 4
+        },
+        "dev": {
+          "n": 1412,
+          "answer_disease": 18,
+          "answer_symptom": 9,
+          "answer_drug": 2,
+          "answer_linked": 22,
+          "all_options_disease": 1,
+          "all_options_linked": 1,
+          "no_option_linked": 1343,
+          "question_mentions_symptom": 257,
+          "question_mentions_disease": 498,
+          "diagnosis_answer_disease": 4,
+          "diagnosis_answer_disease_with_symptom_evidence": 2
+        },
+        "test": {
+          "n": 1413,
+          "answer_disease": 19,
+          "answer_symptom": 4,
+          "answer_drug": 3,
+          "answer_linked": 23,
+          "all_options_disease": 0,
+          "all_options_linked": 2,
+          "no_option_linked": 1343,
+          "question_mentions_symptom": 287,
+          "question_mentions_disease": 512,
+          "diagnosis_answer_disease": 4,
+          "diagnosis_answer_disease_with_symptom_evidence": 2
+        }
+      },
+      "examples": [
+        {
+          "question": "一位 45 岁在南非工作之男性台商，主诉 3 个月前在一个缺水的沙漠中突然极度口渴、小便量增加、头暈，曾被送至当地医院。回到台湾前发现有频尿、夜尿症狀，且须喝大量冰水。血压、心跳并无異样，体重也没明显变化。此病例最可能诊断为：",
+          "answer": "尿崩症",
+          "mentioned_symptoms_of_answer": [
+            "口渴"
+          ]
+        },
+        {
+          "question": "9.6周大之婴儿，妈妈主诉昨天开始发烧，活力变差，刚刚突然发生抽搐，持续5分钟，住院医师认为病婴疑似感染脑膜炎，进行脊椎穿刺检查，脊髓液呈现leukocytes: 5000/mm3，protein : 300 mg/dL，glucose: 20 mg/dL。最可能的诊断是？\n",
+          "answer": "细菌性脑膜炎",
+          "mentioned_symptoms_of_answer": [
+            "抽搐"
+          ]
+        }
+      ]
+    }
+  }
+}

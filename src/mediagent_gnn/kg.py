@@ -13,6 +13,32 @@ import unicodedata
 from dataclasses import dataclass
 from pathlib import Path
 
+# 人工检查症状词表时发现的爬虫噪声：多为源网页里"驻站医生"的人名或残片，
+# 其中"驻站医"被挂到了 422 种疾病上。这份清单来自人工抽查，并不完备；
+# 预处理时还需要配合规则（如纯英文字母、截断的名称）一起剔除。
+KNOWN_NOISE_SYMPTOMS = frozenset(
+    {
+        "驻站医",
+        "衣玉品",
+        "闫铁",
+        "官爵银",
+        "代超",
+        "商鲁翔",
+        "岳军",
+        "毓卓",
+        "医生",
+        "医师",
+        "保密",
+        "Doc",
+        "TOM",
+        "Irl",
+        "WUJ",
+        "HGX",
+        "XYW",
+        "C",
+    }
+)
+
 # medical.json 中的列表字段 -> relations.json 中的（关系类型, 尾实体类型）
 FIELD_RELATIONS = {
     "symptom": ("has_symptom", "Symptom"),
