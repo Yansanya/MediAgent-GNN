@@ -1,0 +1,1246 @@
+{
+  "diseases": 8808,
+  "entity_total": 44656,
+  "entity_counts": {
+    "Producer": 17201,
+    "Disease": 8808,
+    "Symptom": 5998,
+    "Food": 4870,
+    "Drug": 3828,
+    "Check": 3353,
+    "Cure": 544,
+    "Department": 54
+  },
+  "relation_total": 312159,
+  "relations": [
+    {
+      "rel_type": "recommand_drug",
+      "rel_name": "好评药品",
+      "count": 59465,
+      "head_types": [
+        "Disease"
+      ],
+      "tail_types": [
+        "Drug"
+      ]
+    },
+    {
+      "rel_type": "has_symptom",
+      "rel_name": "症状",
+      "count": 54710,
+      "head_types": [
+        "Disease"
+      ],
+      "tail_types": [
+        "Symptom"
+      ]
+    },
+    {
+      "rel_type": "recommand_eat",
+      "rel_name": "推荐食谱",
+      "count": 40221,
+      "head_types": [
+        "Disease"
+      ],
+      "tail_types": [
+        "Food"
+      ]
+    },
+    {
+      "rel_type": "need_check",
+      "rel_name": "诊断检查",
+      "count": 39418,
+      "head_types": [
+        "Disease"
+      ],
+      "tail_types": [
+        "Check"
+      ]
+    },
+    {
+      "rel_type": "no_eat",
+      "rel_name": "忌吃",
+      "count": 22239,
+      "head_types": [
+        "Disease"
+      ],
+      "tail_types": [
+        "Food"
+      ]
+    },
+    {
+      "rel_type": "do_eat",
+      "rel_name": "宜吃",
+      "count": 22230,
+      "head_types": [
+        "Disease"
+      ],
+      "tail_types": [
+        "Food"
+      ]
+    },
+    {
+      "rel_type": "cure_way",
+      "rel_name": "治疗方法",
+      "count": 21047,
+      "head_types": [
+        "Disease"
+      ],
+      "tail_types": [
+        "Cure"
+      ]
+    },
+    {
+      "rel_type": "drugs_of",
+      "rel_name": "生产药品",
+      "count": 17315,
+      "head_types": [
+        "Producer"
+      ],
+      "tail_types": [
+        "Drug"
+      ]
+    },
+    {
+      "rel_type": "common_drug",
+      "rel_name": "常用药品",
+      "count": 14647,
+      "head_types": [
+        "Disease"
+      ],
+      "tail_types": [
+        "Drug"
+      ]
+    },
+    {
+      "rel_type": "acompany_with",
+      "rel_name": "并发症",
+      "count": 12024,
+      "head_types": [
+        "Disease"
+      ],
+      "tail_types": [
+        "Disease"
+      ]
+    },
+    {
+      "rel_type": "belongs_to",
+      "rel_name": "所属科室",
+      "count": 8843,
+      "head_types": [
+        "Department",
+        "Disease"
+      ],
+      "tail_types": [
+        "Department"
+      ]
+    }
+  ],
+  "fields": {
+    "symptom": {
+      "records_nonempty": 8765,
+      "instances": 54710,
+      "unique_values": 5998,
+      "per_record": {
+        "n": 8808,
+        "min": 0,
+        "median": 6.0,
+        "mean": 6.21,
+        "p95": 10,
+        "max": 12
+      }
+    },
+    "acompany": {
+      "records_nonempty": 8525,
+      "instances": 12052,
+      "unique_values": 2205,
+      "per_record": {
+        "n": 8808,
+        "min": 0,
+        "median": 1.0,
+        "mean": 1.37,
+        "p95": 5,
+        "max": 28
+      }
+    },
+    "cure_department": {
+      "records_nonempty": 8807,
+      "instances": 16783,
+      "unique_values": 54,
+      "per_record": {
+        "n": 8808,
+        "min": 0,
+        "median": 2.0,
+        "mean": 1.91,
+        "p95": 2,
+        "max": 2
+      }
+    },
+    "cure_way": {
+      "records_nonempty": 8800,
+      "instances": 21049,
+      "unique_values": 544,
+      "per_record": {
+        "n": 8808,
+        "min": 0,
+        "median": 2.0,
+        "mean": 2.39,
+        "p95": 4,
+        "max": 7
+      }
+    },
+    "check": {
+      "records_nonempty": 8804,
+      "instances": 39531,
+      "unique_values": 3353,
+      "per_record": {
+        "n": 8808,
+        "min": 0,
+        "median": 4.0,
+        "mean": 4.49,
+        "p95": 10,
+        "max": 10
+      }
+    },
+    "common_drug": {
+      "records_nonempty": 7645,
+      "instances": 14656,
+      "unique_values": 1341,
+      "per_record": {
+        "n": 8808,
+        "min": 0,
+        "median": 2.0,
+        "mean": 1.66,
+        "p95": 2,
+        "max": 4
+      }
+    },
+    "recommand_drug": {
+      "records_nonempty": 7645,
+      "instances": 59467,
+      "unique_values": 3800,
+      "per_record": {
+        "n": 8808,
+        "min": 0,
+        "median": 5.0,
+        "mean": 6.75,
+        "p95": 19,
+        "max": 23
+      }
+    },
+    "do_eat": {
+      "records_nonempty": 5576,
+      "instances": 22258,
+      "unique_values": 247,
+      "per_record": {
+        "n": 8808,
+        "min": 0,
+        "median": 4.0,
+        "mean": 2.53,
+        "p95": 4,
+        "max": 4
+      }
+    },
+    "not_eat": {
+      "records_nonempty": 5576,
+      "instances": 22278,
+      "unique_values": 240,
+      "per_record": {
+        "n": 8808,
+        "min": 0,
+        "median": 4.0,
+        "mean": 2.53,
+        "p95": 4,
+        "max": 4
+      }
+    },
+    "recommand_eat": {
+      "records_nonempty": 5576,
+      "instances": 40267,
+      "unique_values": 4506,
+      "per_record": {
+        "n": 8808,
+        "min": 0,
+        "median": 7.0,
+        "mean": 4.57,
+        "p95": 8,
+        "max": 8
+      }
+    },
+    "desc": {
+      "records_nonempty": 8807,
+      "distinct_values": 8795,
+      "chars": {
+        "n": 8807,
+        "min": 17,
+        "median": 164,
+        "mean": 185.15,
+        "p95": 364,
+        "max": 1109
+      }
+    },
+    "prevent": {
+      "records_nonempty": 8771,
+      "distinct_values": 8102,
+      "chars": {
+        "n": 8771,
+        "min": 5,
+        "median": 136,
+        "mean": 242.94,
+        "p95": 800,
+        "max": 13594
+      }
+    },
+    "cause": {
+      "records_nonempty": 8791,
+      "distinct_values": 8707,
+      "chars": {
+        "n": 8791,
+        "min": 6,
+        "median": 375,
+        "mean": 687.95,
+        "p95": 2338,
+        "max": 17836
+      }
+    },
+    "yibao_status": {
+      "records_nonempty": 8807,
+      "distinct_values": 2,
+      "chars": {
+        "n": 8807,
+        "min": 1,
+        "median": 1,
+        "mean": 1.0,
+        "p95": 1,
+        "max": 1
+      }
+    },
+    "get_prob": {
+      "records_nonempty": 8797,
+      "distinct_values": 1737,
+      "chars": {
+        "n": 8797,
+        "min": 2,
+        "median": 6,
+        "mean": 8.59,
+        "p95": 21,
+        "max": 81
+      }
+    },
+    "get_way": {
+      "records_nonempty": 8804,
+      "distinct_values": 283,
+      "chars": {
+        "n": 8804,
+        "min": 3,
+        "median": 4.0,
+        "mean": 4.27,
+        "p95": 5,
+        "max": 54
+      }
+    },
+    "cure_lasttime": {
+      "records_nonempty": 8796,
+      "distinct_values": 758,
+      "chars": {
+        "n": 8796,
+        "min": 2,
+        "median": 5.0,
+        "mean": 4.84,
+        "p95": 7,
+        "max": 47
+      }
+    },
+    "cured_prob": {
+      "records_nonempty": 8757,
+      "distinct_values": 918,
+      "chars": {
+        "n": 8757,
+        "min": 1,
+        "median": 3,
+        "mean": 4.42,
+        "p95": 12,
+        "max": 53
+      }
+    },
+    "cost_money": {
+      "records_nonempty": 8797,
+      "distinct_values": 1218,
+      "chars": {
+        "n": 8797,
+        "min": 3,
+        "median": 35,
+        "mean": 34.3,
+        "p95": 37,
+        "max": 54
+      }
+    },
+    "easy_get": {
+      "records_nonempty": 8804,
+      "distinct_values": 1320,
+      "chars": {
+        "n": 8804,
+        "min": 1,
+        "median": 5.0,
+        "mean": 5.49,
+        "p95": 12,
+        "max": 94
+      }
+    }
+  },
+  "crosscheck": {
+    "entities": {
+      "Check": {
+        "official": 3353,
+        "derived": 3353,
+        "both": 3353,
+        "n_only_official": 0,
+        "only_official": [],
+        "n_only_derived": 0,
+        "only_derived": []
+      },
+      "Cure": {
+        "official": 544,
+        "derived": 544,
+        "both": 544,
+        "n_only_official": 0,
+        "only_official": [],
+        "n_only_derived": 0,
+        "only_derived": []
+      },
+      "Department": {
+        "official": 54,
+        "derived": 54,
+        "both": 54,
+        "n_only_official": 0,
+        "only_official": [],
+        "n_only_derived": 0,
+        "only_derived": []
+      },
+      "Disease": {
+        "official": 8807,
+        "derived": 8807,
+        "both": 8807,
+        "n_only_official": 0,
+        "only_official": [],
+        "n_only_derived": 0,
+        "only_derived": []
+      },
+      "Drug": {
+        "official": 3828,
+        "derived": 3828,
+        "both": 3828,
+        "n_only_official": 0,
+        "only_official": [],
+        "n_only_derived": 0,
+        "only_derived": []
+      },
+      "Food": {
+        "official": 4870,
+        "derived": 4870,
+        "both": 4870,
+        "n_only_official": 0,
+        "only_official": [],
+        "n_only_derived": 0,
+        "only_derived": []
+      },
+      "Producer": {
+        "official": 17201,
+        "derived": 17201,
+        "both": 17201,
+        "n_only_official": 0,
+        "only_official": [],
+        "n_only_derived": 0,
+        "only_derived": []
+      },
+      "Symptom": {
+        "official": 5998,
+        "derived": 5998,
+        "both": 5998,
+        "n_only_official": 0,
+        "only_official": [],
+        "n_only_derived": 0,
+        "only_derived": []
+      }
+    },
+    "relations": {
+      "acompany_with": {
+        "official": 12024,
+        "derived": 12024,
+        "both": 12024,
+        "n_only_official": 0,
+        "only_official": [],
+        "n_only_derived": 0,
+        "only_derived": []
+      },
+      "belongs_to": {
+        "official": 8843,
+        "derived": 8843,
+        "both": 8843,
+        "n_only_official": 0,
+        "only_official": [],
+        "n_only_derived": 0,
+        "only_derived": []
+      },
+      "common_drug": {
+        "official": 14647,
+        "derived": 14647,
+        "both": 14647,
+        "n_only_official": 0,
+        "only_official": [],
+        "n_only_derived": 0,
+        "only_derived": []
+      },
+      "cure_way": {
+        "official": 21047,
+        "derived": 21047,
+        "both": 21047,
+        "n_only_official": 0,
+        "only_official": [],
+        "n_only_derived": 0,
+        "only_derived": []
+      },
+      "do_eat": {
+        "official": 22230,
+        "derived": 22230,
+        "both": 22230,
+        "n_only_official": 0,
+        "only_official": [],
+        "n_only_derived": 0,
+        "only_derived": []
+      },
+      "drugs_of": {
+        "official": 17315,
+        "derived": 17315,
+        "both": 17315,
+        "n_only_official": 0,
+        "only_official": [],
+        "n_only_derived": 0,
+        "only_derived": []
+      },
+      "has_symptom": {
+        "official": 54710,
+        "derived": 54710,
+        "both": 54710,
+        "n_only_official": 0,
+        "only_official": [],
+        "n_only_derived": 0,
+        "only_derived": []
+      },
+      "need_check": {
+        "official": 39418,
+        "derived": 39418,
+        "both": 39418,
+        "n_only_official": 0,
+        "only_official": [],
+        "n_only_derived": 0,
+        "only_derived": []
+      },
+      "no_eat": {
+        "official": 22239,
+        "derived": 22239,
+        "both": 22239,
+        "n_only_official": 0,
+        "only_official": [],
+        "n_only_derived": 0,
+        "only_derived": []
+      },
+      "recommand_drug": {
+        "official": 59465,
+        "derived": 59465,
+        "both": 59465,
+        "n_only_official": 0,
+        "only_official": [],
+        "n_only_derived": 0,
+        "only_derived": []
+      },
+      "recommand_eat": {
+        "official": 40221,
+        "derived": 40221,
+        "both": 40221,
+        "n_only_official": 0,
+        "only_official": [],
+        "n_only_derived": 0,
+        "only_derived": []
+      }
+    }
+  },
+  "quality": {
+    "duplicate_entities": {
+      "Disease": [
+        "胎膜早破"
+      ]
+    },
+    "normalization": {
+      "Disease": {
+        "changed_by_normalization": 219,
+        "changed_examples": [
+          "A-V综合征",
+          "ADH分泌过多综合征",
+          "Alagille综合征",
+          "Asperger综合征",
+          "Austin型幼儿脑硫脂病"
+        ],
+        "merged_by_normalization": []
+      },
+      "Drug": {
+        "changed_by_normalization": 122,
+        "changed_examples": [
+          "125Ala",
+          "125Ala注射液",
+          "125Ser",
+          "15AA",
+          "18AA-Ⅰ"
+        ],
+        "merged_by_normalization": [
+          [
+            "人凝血因子VIII",
+            "人凝血因子Ⅷ"
+          ]
+        ]
+      },
+      "Food": {
+        "changed_by_normalization": 31,
+        "changed_examples": [
+          "大枣粥（一）",
+          "松子（炒）",
+          "松花蛋（鸭蛋）",
+          "枣（干）",
+          "枣（鲜）"
+        ],
+        "merged_by_normalization": []
+      },
+      "Check": {
+        "changed_by_normalization": 764,
+        "changed_examples": [
+          "133Xe脑血流测定及显像",
+          "14C呼气试验",
+          "5＇-核苷酸磷酸二酯酶同工酶",
+          "5＇-核苷酸酶",
+          "6-酮前列腺素F1α"
+        ],
+        "merged_by_normalization": [
+          [
+            "平均红细胞血红蛋白含量(MCH)",
+            "平均红细胞血红蛋白含量（MCH）"
+          ],
+          [
+            "血小板体积分布宽度(PDW)",
+            "血小板体积分布宽度（PDW）"
+          ]
+        ]
+      },
+      "Department": {
+        "changed_by_normalization": 0,
+        "changed_examples": [],
+        "merged_by_normalization": []
+      },
+      "Producer": {
+        "changed_by_normalization": 653,
+        "changed_examples": [
+          "CircanettenNe",
+          "DELPHARMLILLE",
+          "DaewoongPharm",
+          "HDCV",
+          "Hitrechol爱活胆通"
+        ],
+        "merged_by_normalization": []
+      },
+      "Symptom": {
+        "changed_by_normalization": 104,
+        "changed_examples": [
+          "Asperge...",
+          "C",
+          "Doc",
+          "HBV与HCV...",
+          "HGX"
+        ],
+        "merged_by_normalization": []
+      },
+      "Cure": {
+        "changed_by_normalization": 191,
+        "changed_examples": [
+          "595脉冲染料激光首选，必要时1064激光，皮肤扩张手术治疗",
+          "A型肉毒素",
+          "RGP",
+          "一般不需特殊治疗、若合并神经循环异常，可给予对症处理",
+          "中医辨证施治，给以中医药治疗，效果较好"
+        ],
+        "merged_by_normalization": [
+          [
+            "药物治疗,",
+            "药物治疗，"
+          ]
+        ]
+      }
+    },
+    "cross_type_collisions": [
+      {
+        "types": [
+          "Check",
+          "Disease"
+        ],
+        "n": 1,
+        "examples": [
+          "乳糜尿"
+        ]
+      },
+      {
+        "types": [
+          "Check",
+          "Symptom"
+        ],
+        "n": 8,
+        "examples": [
+          "乳糜尿",
+          "尿磷",
+          "尿隐血",
+          "移动性浊音",
+          "脑膜刺激征",
+          "腹部血管杂音"
+        ]
+      },
+      {
+        "types": [
+          "Cure",
+          "Disease"
+        ],
+        "n": 1,
+        "examples": [
+          "肾移植"
+        ]
+      },
+      {
+        "types": [
+          "Department",
+          "Disease"
+        ],
+        "n": 2,
+        "examples": [
+          "不孕不育",
+          "肝病"
+        ]
+      },
+      {
+        "types": [
+          "Disease",
+          "Symptom"
+        ],
+        "n": 418,
+        "examples": [
+          "β-氨基酸尿",
+          "一氧化碳中毒",
+          "三尖瓣狭窄",
+          "上消化道出血",
+          "上睑下垂",
+          "下颌后缩"
+        ]
+      },
+      {
+        "types": [
+          "Drug",
+          "Producer"
+        ],
+        "n": 253,
+        "examples": [
+          "三七胶囊",
+          "三维鱼肝油乳",
+          "三黄片",
+          "丙硫氧嘧啶片",
+          "中性胰岛素注射液",
+          "丹杞颗粒"
+        ]
+      }
+    ],
+    "dangling_endpoints": {},
+    "duplicate_triples": {},
+    "self_loops": 50,
+    "symptom_vocabulary": {
+      "unique": 5998,
+      "degree_1": 1172,
+      "degree_ge_100": 97,
+      "known_noise": [
+        {
+          "name": "驻站医",
+          "diseases": 422
+        },
+        {
+          "name": "衣玉品",
+          "diseases": 291
+        },
+        {
+          "name": "闫铁",
+          "diseases": 122
+        },
+        {
+          "name": "官爵银",
+          "diseases": 90
+        },
+        {
+          "name": "代超",
+          "diseases": 86
+        },
+        {
+          "name": "毓卓",
+          "diseases": 55
+        },
+        {
+          "name": "医生",
+          "diseases": 13
+        },
+        {
+          "name": "岳军",
+          "diseases": 8
+        },
+        {
+          "name": "Doc",
+          "diseases": 6
+        },
+        {
+          "name": "医师",
+          "diseases": 4
+        },
+        {
+          "name": "HGX",
+          "diseases": 3
+        },
+        {
+          "name": "WUJ",
+          "diseases": 3
+        },
+        {
+          "name": "C",
+          "diseases": 2
+        },
+        {
+          "name": "Irl",
+          "diseases": 1
+        },
+        {
+          "name": "商鲁翔",
+          "diseases": 1
+        },
+        {
+          "name": "XYW",
+          "diseases": 1
+        },
+        {
+          "name": "TOM",
+          "diseases": 1
+        }
+      ],
+      "known_noise_edges": 1109,
+      "truncated_with_ellipsis": 355,
+      "ascii_only": [
+        "C",
+        "Doc",
+        "HGX",
+        "Irl",
+        "TOM",
+        "WUJ",
+        "XYW"
+      ],
+      "with_punctuation": 400,
+      "with_punctuation_instances": 1198
+    }
+  },
+  "graph": {
+    "nodes": {
+      "total": 18633,
+      "Disease": 8807,
+      "Symptom": 5998,
+      "Drug": 3828
+    },
+    "edges": {
+      "total": 126449,
+      "by_relation": {
+        "has_symptom": 54710,
+        "common_drug": 271,
+        "recommand_drug": 59465,
+        "acompany_with": 12003
+      }
+    },
+    "degree": {
+      "Disease": {
+        "n": 8807,
+        "min": 0,
+        "median": 14,
+        "mean": 15.72,
+        "p95": 29,
+        "max": 242,
+        "isolated": 1
+      },
+      "Symptom": {
+        "n": 5998,
+        "min": 1,
+        "median": 3.0,
+        "mean": 9.12,
+        "p95": 29,
+        "max": 1001,
+        "isolated": 0
+      },
+      "Drug": {
+        "n": 3828,
+        "min": 1,
+        "median": 7.0,
+        "mean": 15.61,
+        "p95": 55,
+        "max": 403,
+        "isolated": 0
+      }
+    },
+    "diseases_without_symptom": 43,
+    "diseases_without_drug": 1163,
+    "diseases_without_symptom_and_drug": 3,
+    "symptoms_per_disease": {
+      "n": 8807,
+      "min": 0,
+      "median": 6,
+      "mean": 6.21,
+      "p95": 10,
+      "max": 12
+    },
+    "diseases_per_symptom": {
+      "n": 5998,
+      "min": 1,
+      "median": 3.0,
+      "mean": 9.12,
+      "p95": 29,
+      "max": 1001
+    },
+    "drugs_per_disease": {
+      "n": 8807,
+      "min": 0,
+      "median": 5,
+      "mean": 6.78,
+      "p95": 19,
+      "max": 24
+    },
+    "diseases_per_drug": {
+      "n": 3828,
+      "min": 1,
+      "median": 7.0,
+      "mean": 15.61,
+      "p95": 55,
+      "max": 403
+    },
+    "components": {
+      "count": 2,
+      "largest": 18632,
+      "isolated_nodes": 1,
+      "largest_by_type": {
+        "Disease": 8806,
+        "Symptom": 5998,
+        "Drug": 3828
+      },
+      "largest_disease_share": 0.9999
+    },
+    "hubs": {
+      "symptom": [
+        [
+          "腹痛",
+          1001
+        ],
+        [
+          "恶心",
+          969
+        ],
+        [
+          "乏力",
+          776
+        ],
+        [
+          "呼吸困难",
+          751
+        ],
+        [
+          "腹泻",
+          672
+        ],
+        [
+          "驻站医",
+          422
+        ],
+        [
+          "昏迷",
+          416
+        ],
+        [
+          "结节",
+          415
+        ],
+        [
+          "丘疹",
+          388
+        ],
+        [
+          "低热",
+          386
+        ],
+        [
+          "发绀",
+          352
+        ],
+        [
+          "抽搐",
+          331
+        ],
+        [
+          "消瘦",
+          312
+        ],
+        [
+          "瘙痒",
+          309
+        ],
+        [
+          "淋巴结肿大",
+          293
+        ]
+      ],
+      "drug": [
+        [
+          "乳酸左氧氟沙星片",
+          403
+        ],
+        [
+          "盐酸左氧氟沙星胶囊",
+          382
+        ],
+        [
+          "消癌平片",
+          270
+        ],
+        [
+          "头孢氨苄胶囊",
+          252
+        ],
+        [
+          "依托红霉素片",
+          238
+        ],
+        [
+          "氨苄西林胶囊",
+          229
+        ],
+        [
+          "阿奇霉素片",
+          223
+        ],
+        [
+          "强力康颗粒",
+          218
+        ],
+        [
+          "注射用头孢唑林钠",
+          213
+        ],
+        [
+          "阿奇霉素分散片",
+          205
+        ],
+        [
+          "注射用盐酸平阳霉素",
+          205
+        ],
+        [
+          "诺氟沙星胶囊",
+          200
+        ],
+        [
+          "醋酸泼尼松片",
+          197
+        ],
+        [
+          "阿莫西林颗粒",
+          188
+        ],
+        [
+          "盐酸米诺环素胶囊",
+          176
+        ]
+      ],
+      "disease_by_symptom": [
+        [
+          "十二指肠内瘘",
+          12
+        ],
+        [
+          "可拉明中毒",
+          12
+        ],
+        [
+          "噪声性耳聋",
+          12
+        ],
+        [
+          "急性脊髓炎",
+          12
+        ],
+        [
+          "散发性脑炎",
+          12
+        ],
+        [
+          "结核性肠系膜淋巴结炎",
+          12
+        ],
+        [
+          "老年人脱水",
+          12
+        ],
+        [
+          "老年低温症",
+          12
+        ],
+        [
+          "软化斑",
+          12
+        ],
+        [
+          "高原脑水肿",
+          12
+        ]
+      ],
+      "disease_by_complication": [
+        [
+          "维生素A摄入过多",
+          28
+        ],
+        [
+          "盲肠肉芽肿",
+          25
+        ],
+        [
+          "老年人甲状腺功能亢进症",
+          19
+        ],
+        [
+          "甲状腺功能亢进症的肾损害",
+          18
+        ],
+        [
+          "糖尿病酮症酸中毒",
+          16
+        ],
+        [
+          "慢性心力衰竭",
+          15
+        ],
+        [
+          "颈部开放性损伤",
+          15
+        ],
+        [
+          "急性肾功能衰竭",
+          14
+        ],
+        [
+          "免疫介导性肾脏病",
+          13
+        ],
+        [
+          "围绝经期综合征",
+          13
+        ]
+      ]
+    },
+    "neighborhood": {
+      "Disease": {
+        "1": {
+          "n": 300,
+          "min": 3,
+          "median": 14.0,
+          "mean": 15.36,
+          "p95": 29,
+          "max": 83
+        },
+        "2": {
+          "n": 300,
+          "min": 34,
+          "median": 835.5,
+          "mean": 997.72,
+          "p95": 2232,
+          "max": 3285
+        },
+        "3": {
+          "n": 300,
+          "min": 241,
+          "median": 5516.5,
+          "mean": 5861.73,
+          "p95": 10365,
+          "max": 12982
+        }
+      },
+      "Symptom": {
+        "1": {
+          "n": 300,
+          "min": 1,
+          "median": 3.0,
+          "mean": 9.93,
+          "p95": 28,
+          "max": 422
+        },
+        "2": {
+          "n": 300,
+          "min": 5,
+          "median": 45.0,
+          "mean": 117.89,
+          "p95": 331,
+          "max": 4524
+        },
+        "3": {
+          "n": 300,
+          "min": 33,
+          "median": 1909.0,
+          "mean": 2557.48,
+          "p95": 6886,
+          "max": 14765
+        }
+      }
+    }
+  },
+  "retrieval": {
+    "full": {
+      "count_match": {
+        "n": 1500,
+        "top1": 0.996,
+        "top5": 1.0,
+        "mrr": 0.998,
+        "median_tied_top": 1.0
+      },
+      "jaccard": {
+        "n": 1500,
+        "top1": 0.996,
+        "top5": 1.0,
+        "mrr": 0.998,
+        "median_tied_top": 1.0
+      }
+    },
+    "partial": {
+      "1": {
+        "n": 1500,
+        "top1": 0.1793,
+        "top5": 0.4187,
+        "mrr": 0.2925,
+        "median_tied_top": 42.5
+      },
+      "2": {
+        "n": 1500,
+        "top1": 0.6933,
+        "top5": 0.9027,
+        "mrr": 0.7856,
+        "median_tied_top": 2.0
+      },
+      "3": {
+        "n": 1500,
+        "top1": 0.9147,
+        "top5": 0.9867,
+        "mrr": 0.9479,
+        "median_tied_top": 1.0
+      }
+    },
+    "symptom_set_contained_in_another_disease": 0.0702,
+    "n_queries": 1500
+  }
+}
