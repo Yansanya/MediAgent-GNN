@@ -1,0 +1,41 @@
+# ---- Python ----
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+
+# ---- uv ----
+# uv.lock 纳入版本管理以保证环境可复现；虚拟环境与缓存不入库
+.venv/
+.uv-cache/
+
+# ---- 数据（体积大且可由脚本复现，不入库；来源与校验和见 data/manifest.json）----
+data/raw/
+data/processed/
+data/cache/
+
+# ---- 模型权重与实验运行产物 ----
+*.pt
+*.pth
+*.ckpt
+checkpoints/
+runs/
+
+# ---- 密钥 / 本地配置 ----
+.env
+.env.*
+!.env.example
+
+# ---- Jupyter ----
+.ipynb_checkpoints/
+
+# ---- 编辑器 / 系统 ----
+.vscode/
+.idea/
+.DS_Store
+*.swp
+
+# ---- Office 临时文件 ----
+~$*.pptx
+~$*.docx

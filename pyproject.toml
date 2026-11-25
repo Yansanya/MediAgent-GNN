@@ -1,0 +1,40 @@
+[project]
+name = "mediagent-gnn"
+version = "0.1.0"
+description = "面向医疗问诊辅助的大模型智能体（结合 GNN 医学知识图谱）"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+    "matplotlib>=3.9",
+    "networkx>=3.3",
+    "numpy>=1.26",
+    "pandas>=2.2",
+    "pyarrow>=17",
+]
+
+[dependency-groups]
+dev = [
+    "ruff>=0.6",
+]
+
+[tool.uv]
+# 缓存放项目目录内（与 .venv 同在数据盘）：系统盘空间紧张，且同盘才能用硬链接节省空间
+cache-dir = ".uv-cache"
+
+# 使用国内 PyPI 镜像（中科大，清华备用）；本机直连官方源很慢
+[[tool.uv.index]]
+name = "ustc"
+url = "https://mirrors.ustc.edu.cn/pypi/simple/"
+default = true
+mirrors = ["https://pypi.tuna.tsinghua.edu.cn/simple"]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/mediagent_gnn"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
