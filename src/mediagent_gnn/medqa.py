@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 from dataclasses import dataclass
 from pathlib import Path
 from string import ascii_uppercase
@@ -124,3 +125,108 @@ def _parse(d: dict) -> Question:
         answer_text=text,
         meta_info=d.get("meta_info", ""),
     )
+
+
+def question_key(q: Question) -> tuple:
+    """题干、各选项内容、正确答案都相同，才算同一道题。"""
+    return (q.question.strip(), tuple(sorted(str(t) for t in q.option_texts())), q.answer_text)
+
+
+def question_text(q: Question) -> str:
+    return q.question.strip()
+
+
+# 题型判断：取题干末句里紧挨括号之前的一小段，按优先级匹配关键词
+QUESTION_TYPES = (
+    ("诊断", re.compile(r"诊断|最可能(的)?(是|为|的疾病)|考虑")),
+    ("治疗", re.compile(r"治疗|处理|措施|药|手术|疗法")),
+    ("检查", re.compile(r"检查|确诊|影像|穿刺|活检|化验|监测|筛查|试验")),
+)
+TYPE_NAMES = ("诊断", "治疗", "检查", "其他")
+
+
+def question_type(text: str) -> str:
+    """按题干末句里紧挨括号之前的关键词粗分题型。
+
+    题干常以"（　　）。"结尾，按句号切分后末尾会是空串，所以取最后一个非空的分句。
+    """
+    segments = [s for s in re.split(r"[。；;]", text) if s.strip()]
+    tail = re.split(r"[（(]", segments[-1])[0][-12:]
+    for name, pattern in QUESTION_TYPES:
+        if pattern.search(tail):
+            return name
+    return "其他"
+
+
+# 病例题：题干以患者的性别描述开头，或开头 40 个字里出现年龄
+CASE_START = re.compile(r"^(患者)?[，,、]?(男|女)")
+CASE_AGE = re.compile(r"\d+\s*岁")
+
+
+def is_case_question(text: str) -> bool:
+    return bool(CASE_START.match(text) or CASE_AGE.search(text[:40]))
+
+
+# "判断题"：问哪一项正确或错误。选项本身是一条条医学陈述，对错由命题人给定。
+_JUDGE_WORDS = re.compile(r"正确|错误|合理|合适|恰当|符合|准确")
+_NEGATIVE = re.compile(r"错误|不正确|不对|不准确|不合理|不合适|不恰当|不符合|除外|不是|不属于")
+_ASK_END = re.compile(
+    r"(下列|以下)?(哪(一)?项(中)?)?(最)?(是|属于)?"
+    r"(正确|错误|不正确|不对|不准确|不合理|不合适|不恰当|符合|不符合|准确|不准确)"
+    r"(的)?(是|项|说法|叙述|描述)?[？?]?$"
+)
+_GENERIC_END = re.compile(r"(说法|叙述|描述|选项|各项|项|中|的|是|下列|以下|哪(一)?项)+$")
+_OPTION_REFERENCE = re.compile(
+    r"[（(][A-D][）)]|选项|以上|上述|均(正确|错误|不对|不)|都(正确|错误|不对|不)|都对|全都"
+)
+
+
+@dataclass(frozen=True)
+class JudgementQuestion:
+    """一道判断题拆出来的两部分。polarity 为 "pos" 表示选正确的，"neg" 表示选错误的。"""
+
+    polarity: str
+    topic: str  # 提问之前的内容，加上提问所在分句里除去提问的部分
+    ask: str  # 提问部分
+
+
+def _split_end(text: str, pattern: re.Pattern) -> tuple[str, str]:
+    """按 pattern 从末尾切下一段，返回（剩下部分, 切下的部分）；切不了时后一段为空串。"""
+    for match in pattern.finditer(text):
+        if match.end() == len(text):
+            return text[: match.start()], text[match.start() :]
+    return text, ""
+
+
+def _drop_generic(text: str) -> str:
+    """去掉话题首尾的"下列、说法、的是"这类不承载内容的词。"""
+    text = re.sub(r"^(下列|以下)", "", text).strip("，,。；; ")
+    while True:
+        stripped = _GENERIC_END.sub("", text).strip("，,。；; ")
+        if stripped == text:
+            return text
+        text = stripped
+
+
+def split_judgement(question: str) -> JudgementQuestion | None:
+    """把判断题的题干拆成话题和提问两部分。
+
+    不是判断题、或者提问部分去不干净时（如"不符合……的是"，去掉提问后陈述的语义会变），返回 None。
+    """
+    text = re.sub(r"[（(]\s*[）)][。？?]?\s*$", "", question.strip())
+    clauses = [clause for clause in re.split(r"(?<=[，,。；;])", text) if clause.strip()]
+    for index in range(len(clauses) - 1, -1, -1):
+        clause = clauses[index]
+        if _JUDGE_WORDS.search(clause) and re.search(r"是|项|说法|叙述|描述|有|包括", clause):
+            head, ask = _split_end(clause, _ASK_END)
+            topic = _drop_generic("".join(clauses[:index]) + head).strip("，,。；; ")
+            if _JUDGE_WORDS.search(topic) or _NEGATIVE.search(topic):
+                return None
+            polarity = "neg" if _NEGATIVE.search(ask or clause) else "pos"
+            return JudgementQuestion(polarity, topic, ask)
+    return None
+
+
+def statement_like(text: str) -> bool:
+    """选项是否是一条可以单独拿出来判断的陈述（而不是"以上都对"、单纯的数字等）。"""
+    return len(text) >= 12 and not _OPTION_REFERENCE.search(text)

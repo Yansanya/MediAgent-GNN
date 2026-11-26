@@ -16,7 +16,6 @@ import argparse
 import collections
 import itertools
 import json
-import re
 from pathlib import Path
 
 import matplotlib.pyplot as plt
@@ -47,56 +46,8 @@ BIGBIO_CONFIG = {"Mainland-4options": "zh_4options", "US-4options": "en_4options
 PRIMARY_VERSION = "Mainland-4options"
 CHINESE_VERSIONS = (PRIMARY_VERSION, "Taiwan-zh")
 
-# 题型判断：取题干末句里紧挨括号之前的一小段，按优先级匹配关键词
-QUESTION_TYPES = (
-    ("诊断", re.compile(r"诊断|最可能(的)?(是|为|的疾病)|考虑")),
-    ("治疗", re.compile(r"治疗|处理|措施|药|手术|疗法")),
-    ("检查", re.compile(r"检查|确诊|影像|穿刺|活检|化验|监测|筛查|试验")),
-)
-TYPE_NAMES = ("诊断", "治疗", "检查", "其他")
-
-# 病例题：题干以患者的性别描述开头，或开头 40 个字里出现年龄
-CASE_START = re.compile(r"^(患者)?[，,、]?(男|女)")
-CASE_AGE = re.compile(r"\d+\s*岁")
-
-# 图谱药品名里常见的剂型后缀；去掉后才能和题目里的通用药名对上
-DOSAGE_FORMS = (
-    "薄膜衣片",
-    "肠溶胶囊",
-    "缓释胶囊",
-    "控释片",
-    "缓释片",
-    "分散片",
-    "肠溶片",
-    "咀嚼片",
-    "泡腾片",
-    "软胶囊",
-    "胶囊",
-    "颗粒剂",
-    "颗粒",
-    "注射液",
-    "注射用",
-    "口服溶液",
-    "口服液",
-    "糖浆",
-    "混悬液",
-    "滴眼液",
-    "滴丸",
-    "喷雾剂",
-    "气雾剂",
-    "洗剂",
-    "凝胶",
-    "合剂",
-    "溶液",
-    "乳膏",
-    "丸",
-    "片",
-    "膏",
-    "贴",
-    "栓",
-    "散",
-    "酊",
-)
+# 题型判断、病例题判断、题目去重键、药品去剂型等工具函数在 mediagent_gnn.medqa 与 mediagent_gnn.kg 里，
+# 与评测集的构建脚本共用。
 
 # 汇总和图里要展示的对应指标：(统计量的键, 中文名)
 COVERAGE_LABELS = (
@@ -129,40 +80,6 @@ COVERAGE_KEYS = (
 )
 
 
-def item_key(q: mq.Question) -> tuple:
-    """题干、各选项内容、正确答案都相同，才算同一道题。"""
-    return (q.question.strip(), tuple(sorted(str(t) for t in q.option_texts())), q.answer_text)
-
-
-def text_key(q: mq.Question) -> str:
-    return q.question.strip()
-
-
-def question_type(text: str) -> str:
-    """按题干末句里紧挨括号之前的关键词粗分题型。
-
-    题干常以"（　　）。"结尾，按句号切分后末尾会是空串，所以取最后一个非空的分句。
-    """
-    segments = [s for s in re.split(r"[。；;]", text) if s.strip()]
-    tail = re.split(r"[（(]", segments[-1])[0][-12:]
-    for name, pattern in QUESTION_TYPES:
-        if pattern.search(tail):
-            return name
-    return "其他"
-
-
-def is_case_question(text: str) -> bool:
-    return bool(CASE_START.match(text) or CASE_AGE.search(text[:40]))
-
-
-def drug_base_name(name: str) -> str:
-    """去掉药品名末尾的剂型，如"硝苯地平缓释片" -> "硝苯地平"。"""
-    for form in sorted(DOSAGE_FORMS, key=len, reverse=True):
-        if name.endswith(form) and len(name) > len(form):
-            return name[: -len(form)]
-    return name
-
-
 def percent(part: int, whole: int) -> str:
     return pct(part, whole) if whole else "—"
 
@@ -181,14 +98,14 @@ def split_stats(questions: list[mq.Question], simplified: bool = True) -> dict:
         "question_chars": describe([len(q.question) for q in questions]),
         "option_chars": describe([len(t) for q in questions for t in q.option_texts()]),
         "case_questions": (
-            sum(is_case_question(q.question) for q in questions) if simplified else None
+            sum(mq.is_case_question(q.question) for q in questions) if simplified else None
         ),
     }
 
 
 def integrity(questions: list[mq.Question]) -> dict:
-    texts = collections.Counter(text_key(q) for q in questions)
-    items = collections.Counter(item_key(q) for q in questions)
+    texts = collections.Counter(mq.question_text(q) for q in questions)
+    items = collections.Counter(mq.question_key(q) for q in questions)
     return {
         "answer_text_mismatch": sum(
             1 for q in questions if dict(q.options).get(q.answer_key) != q.answer_text
@@ -200,8 +117,8 @@ def integrity(questions: list[mq.Question]) -> dict:
 
 def overlap(splits: dict[str, list[mq.Question]]) -> dict:
     """各划分之间题干相同、或整道题都相同的题目数量。"""
-    texts = {s: collections.Counter(text_key(q) for q in qs) for s, qs in splits.items()}
-    items = {s: collections.Counter(item_key(q) for q in qs) for s, qs in splits.items()}
+    texts = {s: collections.Counter(mq.question_text(q) for q in qs) for s, qs in splits.items()}
+    items = {s: collections.Counter(mq.question_key(q) for q in qs) for s, qs in splits.items()}
     return {
         f"{a}&{b}": {
             "shared_question_rows": sum((texts[a] & texts[b]).values()),
@@ -216,18 +133,20 @@ def qbank_check(version: str, splits: dict, questions_dir: Path) -> dict:
     bank = mq.read_questions(questions_dir / mq.QBANK_FILES[version], strict=False)
     bank_by_text = collections.defaultdict(list)
     for q in bank:
-        bank_by_text[text_key(q)].append(q)
+        bank_by_text[mq.question_text(q)].append(q)
     questions = [q for s in mq.SPLITS for q in splits[s]]
-    split_texts = collections.Counter(text_key(q) for q in questions)
+    split_texts = collections.Counter(mq.question_text(q) for q in questions)
     identical = fewer = 0
     for q in questions:
         options = set(map(str, q.option_texts()))
-        matches = [c for c in bank_by_text.get(text_key(q), ()) if c.answer_text == q.answer_text]
+        matches = [
+            c for c in bank_by_text.get(mq.question_text(q), ()) if c.answer_text == q.answer_text
+        ]
         if any(options == set(map(str, c.option_texts())) for c in matches):
             identical += 1
         elif any(options < set(map(str, c.option_texts())) for c in matches):
             fewer += 1
-    bank_texts = collections.Counter(text_key(q) for q in bank)
+    bank_texts = collections.Counter(mq.question_text(q) for q in bank)
     return {
         "bank_n": len(bank),
         "bank_malformed_rows": sum(
@@ -262,7 +181,7 @@ def bigbio_check(raw_dir: Path, config: str, splits: dict) -> dict:
         )
         rows = pq.read_table(path).to_pylist()
         official = collections.Counter(
-            (text_key(q), tuple(sorted(q.options)), q.answer_text) for q in splits[split]
+            (mq.question_text(q), tuple(sorted(q.options)), q.answer_text) for q in splits[split]
         )
         mirror = collections.Counter(mirror_key(row) for row in rows)
         out[split] = {
@@ -279,13 +198,13 @@ def types_stats(questions: list[mq.Question]) -> dict:
     counts, cases = collections.Counter(), collections.Counter()
     lengths = collections.defaultdict(list)
     for q in questions:
-        qtype = question_type(q.question)
+        qtype = mq.question_type(q.question)
         counts[qtype] += 1
-        cases[qtype] += is_case_question(q.question)
+        cases[qtype] += mq.is_case_question(q.question)
         lengths[qtype].append(len(q.question))
     return {
         t: {"n": counts[t], "case_questions": cases[t], "question_chars": describe(lengths[t])}
-        for t in TYPE_NAMES
+        for t in mq.TYPE_NAMES
     }
 
 
@@ -329,7 +248,7 @@ def kg_coverage(
     disease_keys = {kgio.normalize_name(n) for n in disease_names}
     symptom_keys = {kgio.normalize_name(n) for n in symptom_names}
     drug_keys = {kgio.normalize_name(n) for n in drug_names}
-    drug_keys |= {kgio.normalize_name(drug_base_name(n)) for n in drug_names}
+    drug_keys |= {kgio.normalize_name(kgio.drug_base_name(n)) for n in drug_names}
     symptom_matcher = kgio.EntityMatcher(symptom_names - kgio.KNOWN_NOISE_SYMPTOMS)
     disease_matcher = kgio.EntityMatcher(disease_names)
     symptoms_by_disease = {
@@ -349,12 +268,12 @@ def kg_coverage(
         return found
 
     overall = empty_counter()
-    by_type = {t: empty_counter() for t in TYPE_NAMES}
+    by_type = {t: empty_counter() for t in mq.TYPE_NAMES}
     examples = []
     for q in questions:
         answer_links = links(q.answer_text)
         option_links = [links(t) for t in q.option_texts()]
-        qtype = question_type(q.question)
+        qtype = mq.question_type(q.question)
         diseases_mentioned = {kgio.normalize_name(d) for d in disease_matcher.find(q.question)}
         mentioned = {kgio.normalize_name(s) for s in symptom_matcher.find(q.question)}
         # 已识别出的疾病名里的字不再算作症状，如"糖尿病"不应记为症状"糖尿"
@@ -412,7 +331,7 @@ def coverage_for_version(
     by_split = {split: kg_coverage(questions, *args) for split, questions in splits.items()}
     total = {
         "overall": empty_counter(),
-        "by_type": {t: empty_counter() for t in TYPE_NAMES},
+        "by_type": {t: empty_counter() for t in mq.TYPE_NAMES},
         "examples": [],
     }
     for result in by_split.values():
@@ -520,14 +439,14 @@ def plot_question_lengths(lengths: dict[str, list[int]], out_dir: Path) -> None:
 
 
 def plot_types(types: dict, out_dir: Path) -> None:
-    cases = [types[t]["case_questions"] for t in TYPE_NAMES]
-    others = [types[t]["n"] - c for t, c in zip(TYPE_NAMES, cases, strict=True)]
-    total = sum(types[t]["n"] for t in TYPE_NAMES)
-    x = range(len(TYPE_NAMES))
+    cases = [types[t]["case_questions"] for t in mq.TYPE_NAMES]
+    others = [types[t]["n"] - c for t, c in zip(mq.TYPE_NAMES, cases, strict=True)]
+    total = sum(types[t]["n"] for t in mq.TYPE_NAMES)
+    x = range(len(mq.TYPE_NAMES))
     fig, ax = plt.subplots(figsize=(8.5, 4.4))
     ax.bar(x, others, label="非病例题", color="#4c72b0")
     ax.bar(x, cases, bottom=others, label="病例题", color="#dd8452")
-    for p, t in zip(x, TYPE_NAMES, strict=True):
+    for p, t in zip(x, mq.TYPE_NAMES, strict=True):
         ax.text(
             p,
             types[t]["n"],
@@ -537,7 +456,7 @@ def plot_types(types: dict, out_dir: Path) -> None:
             fontsize=9,
         )
     ax.set_xticks(list(x))
-    ax.set_xticklabels(TYPE_NAMES)
+    ax.set_xticklabels(mq.TYPE_NAMES)
     ax.set_ylabel("题目数")
     ax.set_ylim(0, max(o + c for o, c in zip(others, cases, strict=True)) * 1.22)
     ax.set_title("大陆 4 选项版的题型分布（按题干关键词粗分）")
@@ -727,7 +646,7 @@ def write_summary(stats: dict, books: list, path: Path) -> None:
                 types[t]["case_questions"],
                 f"{types[t]['question_chars'].get('median', 0):g}",
             ]
-            for t in TYPE_NAMES
+            for t in mq.TYPE_NAMES
         ]
         L += [
             f"{VERSION_NAMES[version]}（{total:,} 题）：",

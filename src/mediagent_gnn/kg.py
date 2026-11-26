@@ -98,6 +98,54 @@ def normalize_name(name: str) -> str:
     return "".join(unicodedata.normalize("NFKC", name).split()).lower()
 
 
+# 图谱药品名里常见的剂型后缀
+DOSAGE_FORMS = (
+    "薄膜衣片",
+    "肠溶胶囊",
+    "缓释胶囊",
+    "控释片",
+    "缓释片",
+    "分散片",
+    "肠溶片",
+    "咀嚼片",
+    "泡腾片",
+    "软胶囊",
+    "胶囊",
+    "颗粒剂",
+    "颗粒",
+    "注射液",
+    "注射用",
+    "口服溶液",
+    "口服液",
+    "糖浆",
+    "混悬液",
+    "滴眼液",
+    "滴丸",
+    "喷雾剂",
+    "气雾剂",
+    "洗剂",
+    "凝胶",
+    "合剂",
+    "溶液",
+    "乳膏",
+    "丸",
+    "片",
+    "膏",
+    "贴",
+    "栓",
+    "散",
+    "酊",
+)
+
+
+def drug_base_name(name: str) -> str:
+    """去掉药品名末尾的剂型，如"硝苯地平缓释片" -> "硝苯地平"。"""
+    for form in sorted(DOSAGE_FORMS, key=len, reverse=True):
+        if name.endswith(form) and len(name) > len(form):
+            return name[: -len(form)]
+    return name
+
+
 def load_medical(raw_dir: Path) -> list[dict]:
     """读取 medical.json，返回疾病记录列表。"""
     lines = (raw_dir / "medical.json").read_text("utf-8").splitlines()
