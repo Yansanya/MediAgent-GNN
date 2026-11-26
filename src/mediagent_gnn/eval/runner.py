@@ -21,14 +21,16 @@ PROGRESS_EVERY = 10
 
 @dataclass(frozen=True)
 class RunSettings:
-    """一次运行的设定。两次运行的设定相同，结果才能直接比较。"""
+    """一次运行的实验设定。两次运行的设定相同，结果才能直接比较。
+
+    并发数不影响结果，不属于设定，只是运行器的执行参数。
+    """
 
     model: str
     system: str
     dataset: str
     dataset_sha256: str
     task_ids: tuple[str, ...]
-    concurrency: int
     max_steps: int
     nudges: int
     system_prompt: str
@@ -72,13 +74,15 @@ def run_evaluation(
     tasks: list[Task],
     settings: RunSettings,
     *,
+    concurrency: int,
     run_dir: Path,
     report_dir: Path,
     resume: bool = False,
 ) -> dict:
     """跑完一批题并返回指标。轨迹写入 run_dir，指标与汇总表同时写入 run_dir 和 report_dir。
 
-    resume 为 True 时接着已有的轨迹文件跑，只补没完成的题；设定与原来不一致会报错。
+    resume 为 True 时接着已有的轨迹文件跑：模型正常作答过的题不重复请求，上次出错的题
+    （网络、限流等异常）和没轮到的题重新跑；实验设定与原来不一致会报错。
     """
     trajectory_path = run_dir / "trajectories.jsonl"
     record = {"settings": asdict(settings), "n_tasks": len(tasks), "git_commit": _git_commit()}
@@ -90,9 +94,12 @@ def run_evaluation(
             )
         previous = json.loads((run_dir / "config.json").read_text("utf-8"))
         if not _same(previous, record):
-            raise ValueError("这次的设定与原来的运行不一致，不能续跑")
-        results = {item["task_id"]: item for item in read_jsonl(trajectory_path)}
-        print(f"  已有 {len(results)} 道题的结果，只补剩下的", flush=True)
+            raise ValueError("这次的实验设定与原来的运行不一致，不能续跑")
+        records = read_jsonl(trajectory_path)
+        results = {item["task_id"]: item for item in records if not item.get("error")}
+        print(
+            f"  已有 {len(records)} 道题的记录，其中 {len(results)} 道有效，只补剩下的", flush=True
+        )
     else:
         write_jsonl(trajectory_path, [])
         created = {**record, "created_at": time.strftime("%Y-%m-%d %H:%M:%S")}
@@ -104,7 +111,7 @@ def run_evaluation(
     lock = threading.Lock()
     started = time.monotonic()
     with trajectory_path.open("a", encoding="utf-8") as handle:
-        pool = ThreadPoolExecutor(max_workers=settings.concurrency)
+        pool = ThreadPoolExecutor(max_workers=concurrency)
         futures = [pool.submit(agent.run, task, settings.system_prompt) for task in pending]
         try:
             for count, future in enumerate(as_completed(futures), 1):

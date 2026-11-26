@@ -63,12 +63,26 @@ def make_settings(tasks, **overrides):
         dataset="d",
         dataset_sha256="abc",
         task_ids=tuple(task.id for task in tasks),
-        concurrency=2,
         max_steps=8,
         nudges=1,
         system_prompt="提示词",
     )
     return dataclasses.replace(settings, **overrides) if overrides else settings
+
+
+def prepare_interrupted_run(run_dir, tasks, trajectories):
+    """模拟一次没跑完的运行：写下设定文件和已有的轨迹。"""
+    write_jsonl(
+        run_dir / "config.json",
+        [
+            {
+                "settings": json.loads(json.dumps(dataclasses.asdict(make_settings(tasks)))),
+                "n_tasks": len(tasks),
+                "git_commit": "abc",
+            }
+        ],
+    )
+    write_jsonl(run_dir / "trajectories.jsonl", trajectories)
 
 
 def test_writing_no_records_leaves_a_truly_empty_file(tmp_path):
@@ -82,7 +96,12 @@ def test_run_writes_trajectories_metrics_and_summary(tmp_path):
     tasks = [mcq_task("B", f"t{i}") for i in range(3)]
     run_dir, report_dir = tmp_path / "runs" / "r1", tmp_path / "reports" / "r1"
     metrics = run_evaluation(
-        FakeAgent(), tasks, make_settings(tasks), run_dir=run_dir, report_dir=report_dir
+        FakeAgent(),
+        tasks,
+        make_settings(tasks),
+        concurrency=2,
+        run_dir=run_dir,
+        report_dir=report_dir,
     )
     assert metrics["n"] == 3 and metrics["accuracy"] == 1.0
     assert [item["task_id"] for item in read_jsonl(run_dir / "trajectories.jsonl")] == [
@@ -101,46 +120,76 @@ def test_run_writes_trajectories_metrics_and_summary(tmp_path):
 
 def test_resume_only_runs_the_missing_tasks(tmp_path):
     tasks = [mcq_task("B", f"t{i}") for i in range(3)]
-    settings = make_settings(tasks)
     run_dir = tmp_path / "runs" / "r1"
-    write_jsonl(
-        run_dir / "config.json",
-        [
-            {
-                "settings": json.loads(json.dumps(dataclasses.asdict(settings))),
-                "n_tasks": 3,
-                "git_commit": "abc",
-            }
-        ],
-    )
-    done = [FakeAgent().run(task, "提示词") for task in tasks[:2]]
-    write_jsonl(run_dir / "trajectories.jsonl", done)
+    prepare_interrupted_run(run_dir, tasks, [FakeAgent().run(task, "提示词") for task in tasks[:2]])
 
     agent = FakeAgent()
     metrics = run_evaluation(
-        agent, tasks, settings, run_dir=run_dir, report_dir=tmp_path / "reports", resume=True
+        agent,
+        tasks,
+        make_settings(tasks),
+        concurrency=2,
+        run_dir=run_dir,
+        report_dir=tmp_path / "reports",
+        resume=True,
     )
     assert agent.calls == ["t2"]
     assert metrics["n"] == 3 and metrics["accuracy"] == 1.0
     assert len(read_jsonl(run_dir / "trajectories.jsonl")) == 3
 
 
+def test_resume_reruns_tasks_that_errored(tmp_path):
+    tasks = [mcq_task("B", f"t{i}") for i in range(3)]
+    run_dir = tmp_path / "runs" / "r1"
+    trajectories = [FakeAgent().run(task, "提示词") for task in tasks]
+    trajectories[0]["error"] = "APITimeoutError: 请求超时"  # 上次因网络问题没拿到结果
+    trajectories[1]["unsubmitted"], trajectories[1]["answer"] = (
+        True,
+        None,
+    )  # 模型自己没作答，算有效结果
+    prepare_interrupted_run(run_dir, tasks, trajectories)
+
+    agent = FakeAgent()
+    metrics = run_evaluation(
+        agent,
+        tasks,
+        make_settings(tasks),
+        concurrency=2,
+        run_dir=run_dir,
+        report_dir=tmp_path / "reports",
+        resume=True,
+    )
+    assert agent.calls == ["t0"]  # 只重跑出错的那道
+    assert metrics["n"] == 3 and metrics["errored"] == 0
+    assert metrics["unsubmitted"] == 1
+
+
+def test_resume_allows_a_different_concurrency(tmp_path):
+    tasks = [mcq_task("B", f"t{i}") for i in range(2)]
+    run_dir = tmp_path / "runs" / "r1"
+    prepare_interrupted_run(run_dir, tasks, [FakeAgent().run(tasks[0], "提示词")])
+    metrics = run_evaluation(
+        FakeAgent(),
+        tasks,
+        make_settings(tasks),
+        concurrency=16,  # 并发数不影响结果，续跑时可以改
+        run_dir=run_dir,
+        report_dir=tmp_path / "reports",
+        resume=True,
+    )
+    assert metrics["n"] == 2 and metrics["accuracy"] == 1.0
+
+
 def test_resume_refuses_when_the_settings_differ(tmp_path):
     tasks = [mcq_task("B", "t0")]
     run_dir = tmp_path / "runs" / "r1"
-    original = make_settings(tasks)
-    record = {
-        "settings": json.loads(json.dumps(dataclasses.asdict(original))),
-        "n_tasks": 1,
-        "git_commit": "abc",
-    }
-    write_jsonl(run_dir / "config.json", [record])
-    write_jsonl(run_dir / "trajectories.jsonl", [FakeAgent().run(tasks[0], "提示词")])
+    prepare_interrupted_run(run_dir, tasks, [FakeAgent().run(tasks[0], "提示词")])
     with pytest.raises(ValueError):
         run_evaluation(
             FakeAgent(),
             tasks,
-            make_settings(tasks, concurrency=9),
+            make_settings(tasks, max_steps=9),
+            concurrency=2,
             run_dir=run_dir,
             report_dir=tmp_path / "reports",
             resume=True,
@@ -151,13 +200,19 @@ def test_existing_run_needs_resume(tmp_path):
     tasks = [mcq_task("B", "t0")]
     run_dir = tmp_path / "runs" / "r1"
     run_evaluation(
-        FakeAgent(), tasks, make_settings(tasks), run_dir=run_dir, report_dir=tmp_path / "reports"
+        FakeAgent(),
+        tasks,
+        make_settings(tasks),
+        concurrency=2,
+        run_dir=run_dir,
+        report_dir=tmp_path / "reports",
     )
     with pytest.raises(FileExistsError):
         run_evaluation(
             FakeAgent(),
             tasks,
             make_settings(tasks),
+            concurrency=2,
             run_dir=run_dir,
             report_dir=tmp_path / "reports",
         )

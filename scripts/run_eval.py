@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import argparse
 import json
+from dataclasses import replace
 from pathlib import Path
 
 from mediagent_gnn.agent.core import Agent, AgentConfig
@@ -54,7 +55,11 @@ def run(args) -> int:
     if not tasks:
         raise SystemExit("评测集是空的")
 
-    client = LLMClient(model_config, cache_dir=args.runs_dir / "_cache")
+    # 并发数只影响速度，不影响结果；限流用的是后端封装里的信号量，所以要改到模型配置上
+    concurrency = args.concurrency or model_config.max_concurrency
+    client = LLMClient(
+        replace(model_config, max_concurrency=concurrency), cache_dir=args.runs_dir / "_cache"
+    )
     agent = Agent(
         client,
         lambda task: build_registry(list(system_config.tools), answer_schema=answer_schema(task)),
@@ -67,7 +72,6 @@ def run(args) -> int:
         dataset=args.dataset,
         dataset_sha256=file_sha256(dataset_file),
         task_ids=tuple(task.id for task in tasks),
-        concurrency=args.concurrency or model_config.max_concurrency,
         max_steps=args.max_steps,
         nudges=args.nudges,
         system_prompt=system_prompt(has_tools=bool(system_config.tools)),
@@ -75,13 +79,14 @@ def run(args) -> int:
     run_id = args.resume or new_run_id(settings)
     print(
         f"模型 {model_config.model}，系统 {system_config.name}，数据集 {args.dataset}，"
-        f"共 {len(tasks)} 题，并发 {settings.concurrency}，运行ID {run_id}",
+        f"共 {len(tasks)} 题，并发 {concurrency}，运行ID {run_id}",
         flush=True,
     )
     metrics = run_evaluation(
         agent,
         tasks,
         settings,
+        concurrency=concurrency,
         run_dir=args.runs_dir / run_id,
         report_dir=REPORT_DIR / run_id,
         resume=bool(args.resume),
