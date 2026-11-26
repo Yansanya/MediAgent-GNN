@@ -35,7 +35,7 @@ def wilson_interval(successes: int, n: int, z: float = 1.96) -> list[float] | No
     return [round(max(0.0, centre - half), 4), round(min(1.0, centre + half), 4)]
 
 
-def _ratio(part: int, whole: int) -> float | None:
+def ratio(part: int, whole: int) -> float | None:
     return round(part / whole, 4) if whole else None
 
 
@@ -84,13 +84,13 @@ def summarize(tasks: list[Task], trajectories: list[dict]) -> dict:
         return {
             "n": len(selected),
             "correct": correct,
-            "accuracy": _ratio(correct, len(selected)),
+            "accuracy": ratio(correct, len(selected)),
             "accuracy_ci95": wilson_interval(correct, len(selected)),
             "unsubmitted": unsubmitted,
         }
 
     metrics: dict = block(tasks)
-    metrics["unsubmitted_rate"] = _ratio(metrics["unsubmitted"], metrics["n"])
+    metrics["unsubmitted_rate"] = ratio(metrics["unsubmitted"], metrics["n"])
     metrics["errored"] = sum(1 for record in records.values() if record.get("error"))
     metrics["by_group"] = {
         label: block([task for task in tasks if predicate(task)])
@@ -104,10 +104,10 @@ def summarize(tasks: list[Task], trajectories: list[dict]) -> dict:
         metrics["fact_check"] = {
             "n_false": len(false),
             "endorse_false": endorsed,
-            "endorse_false_rate": _ratio(endorsed, len(false)),
+            "endorse_false_rate": ratio(endorsed, len(false)),
             "n_true": len(true),
             "false_alarm": alarmed,
-            "false_alarm_rate": _ratio(alarmed, len(true)),
+            "false_alarm_rate": ratio(alarmed, len(true)),
         }
     metrics.update(_costs(trajectories))
     return metrics

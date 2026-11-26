@@ -127,6 +127,18 @@ uv run python -I scripts/run_eval.py --compare <运行ID> <运行ID>
 - 模型在 `configs/models.toml` 里配置，系统在 `configs/systems.toml` 里配置。`baseline` 是纯 LLM；`kg`、`kg_gnn`、`kg_gnn_reflect` 用到的图谱工具、GNN 工具和反思模块还没有实现。
 - 每次运行写入两处：`runs/<运行ID>/`（设定、每道题的完整轨迹、指标，不入库）和 `reports/experiments/<运行ID>/`（指标与汇总表，入库）。
 - 模型的响应缓存在 `runs/_cache/`。同样的请求第二次起不再发送，所以重跑和续跑不会重复消耗额度。
+- 汇总各次运行的指标：`uv run python -I scripts/collect_results.py`，写入 `reports/experiments/summary.md`。
+
+### 逐题交叉分析
+
+```bash
+# 同一评测集上的多次运行：两两配对比较，并列出所有运行一起错的题
+uv run python -I scripts/cross_analysis.py <运行ID> <运行ID> [<运行ID> ...]
+```
+
+同一系统换模型时，看哪些题所有模型都答错、哪些错误陈述所有模型都认可；同一模型换系统时，看加了图谱之后哪些题被改对、哪些被改错。
+
+汇总表写入 `reports/experiments/cross_analysis/<数据集>.md`：各次运行的两两比较（都对、只有前者对、只有后者对、都错）、所有运行合起来的表现、重复出现的题前后选择是否一致；陈述核对集还会列出被所有运行认可的错误陈述。逐题明细（题目内容、各次运行的答案与理由）写入 `runs/_analysis/<数据集>.json`，不入库。
 
 ## 测试
 
