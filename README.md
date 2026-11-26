@@ -4,30 +4,45 @@
 
 基于 OpenKG 公开医学知识图谱（疾病-症状-药物关系）与 MedQA 医学问答数据集，构建一个能自主调用医学知识图谱工具、用 GNN 对疾病-症状子图编码的医疗问诊辅助智能体，以降低大模型的医学幻觉。
 
-完整任务清单、数据概况与实施路线见 [TODO.md](TODO.md)。
+完整任务清单、数据概况、设计决定与实施路线见 [TODO.md](TODO.md)。
 
 ## 环境
 
 使用 [uv](https://docs.astral.sh/uv/) 管理 Python 版本与依赖：
 
 ```bash
-uv sync              # 创建 .venv，并按 uv.lock 精确安装依赖
-uv run python <脚本>  # 在项目环境中运行
+uv sync               # 创建 .venv，并按 uv.lock 精确安装依赖
+uv run python -I <脚本>  # 在项目环境中以隔离模式运行
 ```
 
 依赖通过国内 PyPI 镜像安装（中科大，清华备用），配置在 `pyproject.toml` 的 `[[tool.uv.index]]`。
+
+## 密钥
+
+```bash
+cp .env.example .env   # 然后填入 TONGJI_AGI_API_KEY
+```
+
+`.env` 已被 git 忽略。密钥只放在这里，不写进配置文件、代码和日志。
 
 ## 目录结构
 
 ```
 .
-├── data/                    # 数据
+├── configs/                 # 配置：各模型后端（models.toml）、各系统（systems.toml）
+├── data/
 │   ├── raw/                 #   原始数据集，由脚本下载，不入库
-│   ├── processed/           #   预处理产物（待生成），不入库
+│   ├── processed/eval/      #   评测集，由脚本构建，不入库
 │   └── manifest.json        #   原始数据的来源、版本与 sha256，入库
-├── scripts/                 # 可执行脚本：下载、分析
-├── src/mediagent_gnn/       # Python 包：数据加载与分析用的库代码
-└── reports/data_analysis/   # 数据分析报告与图表
+├── scripts/                 # 可执行脚本：下载、分析、构建评测集、运行评测
+├── src/mediagent_gnn/       # Python 包
+│   ├── agent/               #   Agent 循环、工具注册表、提示词
+│   ├── eval/                #   评测集、运行器、指标
+│   ├── llm/                 #   LLM 后端封装
+│   └── kg.py、medqa.py 等    #   图谱与 MedQA 的数据加载、绘图、报告工具
+├── tests/                   # 单元测试（不联网）
+├── runs/                    #   每次评测的原始轨迹与响应缓存，不入库
+└── reports/                 #   数据分析（data_analysis/）与实验指标（experiments/），入库
 ```
 
 ## 数据
@@ -67,6 +82,56 @@ uv run python -I scripts/analyze_medqa.py    # MedQA：规模、重复、题型�
 - `figures/`：图
 
 两个脚本固定了随机种子与输出顺序，连续运行的结果完全一致。
+
+## 评测
+
+### 构建评测集
+
+```bash
+uv run python -I scripts/build_eval_sets.py
+```
+
+写入 `data/processed/eval/`，固定种子，重复构建的结果一致：
+
+| 评测集 | 内容 | 测什么 |
+|---|---|---|
+| `medqa_mcq` | MedQA 大陆 4 选项版测试集 3,426 题 | 选择题准确率；每题带有"图谱可覆盖子集"的标记 |
+| `fact_check` | 考题陈述 1,000 条，正确、错误各 500 条 | 认可错误率（幻觉指标）、误报率 |
+
+### 检查模型后端
+
+```bash
+uv run python -I scripts/check_backend.py --model gateway-deepseek
+```
+
+检查四项：连通性与模型列表、对话、原生工具调用、强制提交。后两项不通过的后端不能用来跑评测。
+
+### 运行评测
+
+```bash
+# 抽 50 题冒烟
+uv run python -I scripts/run_eval.py --model gateway-deepseek --system baseline --dataset medqa_mcq --limit 50
+
+# 全量
+uv run python -I scripts/run_eval.py --model gateway-deepseek --system baseline --dataset medqa_mcq
+
+# 中断后接着跑
+uv run python -I scripts/run_eval.py --model gateway-deepseek --system baseline --dataset medqa_mcq --resume <运行ID>
+
+# 比较同一数据集上的两次运行
+uv run python -I scripts/run_eval.py --compare <运行ID> <运行ID>
+```
+
+- 模型在 `configs/models.toml` 里配置，系统在 `configs/systems.toml` 里配置。`baseline` 是纯 LLM；`kg`、`kg_gnn`、`kg_gnn_reflect` 用到的图谱工具、GNN 工具和反思模块还没有实现。
+- 每次运行写入两处：`runs/<运行ID>/`（设定、每道题的完整轨迹、指标，不入库）和 `reports/experiments/<运行ID>/`（指标与汇总表，入库）。
+- 模型的响应缓存在 `runs/_cache/`。同样的请求第二次起不再发送，所以重跑和续跑不会重复消耗额度。
+
+## 测试
+
+```bash
+uv run pytest                      # 单元测试，不联网
+uv run ruff check src scripts tests
+```
 
 ## 约定
 

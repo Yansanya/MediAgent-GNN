@@ -8,12 +8,14 @@ dependencies = [
     "matplotlib>=3.9",
     "networkx>=3.3",
     "numpy>=1.26",
+    "openai>=3.59.0",
     "pandas>=2.2",
     "pyarrow>=17",
 ]
 
 [dependency-groups]
 dev = [
+    "pytest>=9.2.0",
     "ruff>=0.6",
 ]
 
@@ -38,3 +40,12 @@ packages = ["src/mediagent_gnn"]
 [tool.ruff]
 line-length = 100
 target-version = "py311"
+
+[tool.ruff.lint.per-file-ignores]
+# 下面两处有意捕获所有异常：Agent 循环里单道题出错只记录到轨迹里，不中断整批评测；
+# 检查后端的脚本要把任何一步的失败都报告出来，而不是直接崩溃。
+"src/mediagent_gnn/agent/core.py" = ["BLE001"]
+"scripts/check_backend.py" = ["BLE001"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

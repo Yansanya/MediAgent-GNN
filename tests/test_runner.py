@@ -1,0 +1,168 @@
+"""运行器：落盘、续跑、设定不一致时拒绝续跑。不联网。"""
+
+from __future__ import annotations
+
+import dataclasses
+import json
+
+import pytest
+from fakes import mcq_task
+
+from mediagent_gnn.eval.runner import (
+    RunSettings,
+    new_run_id,
+    read_jsonl,
+    run_evaluation,
+    write_jsonl,
+)
+
+
+class FakeAgent:
+    """每道题都答对，并记下被叫到回答的题。"""
+
+    def __init__(self):
+        self.calls = []
+
+    def run(self, task, system_prompt):
+        self.calls.append(task.id)
+        return {
+            "task_id": task.id,
+            "steps": [
+                {
+                    "tool_calls": [{"id": "c", "name": "submit_answer", "arguments": {}}],
+                    "usage": {
+                        "prompt_tokens": 5,
+                        "completion_tokens": 2,
+                        "reasoning_tokens": 0,
+                        "cached_prompt_tokens": 0,
+                    },
+                }
+            ],
+            "answer": {"answer": task.gold["answer_key"]},
+            "rejections": [],
+            "answer_error": None,
+            "unsubmitted": False,
+            "error": None,
+            "reflection": None,
+            "llm_calls": 1,
+            "latency_s": 0.01,
+            "usage": {
+                "prompt_tokens": 5,
+                "completion_tokens": 2,
+                "reasoning_tokens": 0,
+                "cached_prompt_tokens": 0,
+            },
+            "tool_calls": {},
+        }
+
+
+def make_settings(tasks, **overrides):
+    settings = RunSettings(
+        model="m",
+        system="s",
+        dataset="d",
+        dataset_sha256="abc",
+        task_ids=tuple(task.id for task in tasks),
+        concurrency=2,
+        max_steps=8,
+        nudges=1,
+        system_prompt="提示词",
+    )
+    return dataclasses.replace(settings, **overrides) if overrides else settings
+
+
+def test_writing_no_records_leaves_a_truly_empty_file(tmp_path):
+    path = tmp_path / "empty.jsonl"
+    write_jsonl(path, [])
+    assert path.read_bytes() == b""
+    assert read_jsonl(path) == []
+
+
+def test_run_writes_trajectories_metrics_and_summary(tmp_path):
+    tasks = [mcq_task("B", f"t{i}") for i in range(3)]
+    run_dir, report_dir = tmp_path / "runs" / "r1", tmp_path / "reports" / "r1"
+    metrics = run_evaluation(
+        FakeAgent(), tasks, make_settings(tasks), run_dir=run_dir, report_dir=report_dir
+    )
+    assert metrics["n"] == 3 and metrics["accuracy"] == 1.0
+    assert [item["task_id"] for item in read_jsonl(run_dir / "trajectories.jsonl")] == [
+        "t0",
+        "t1",
+        "t2",
+    ]
+    for directory in (run_dir, report_dir):
+        saved = json.loads((directory / "metrics.json").read_text("utf-8"))
+        assert saved["run_id"] == "r1"
+        assert saved["metrics"]["accuracy"] == 1.0
+        assert saved["settings"]["task_ids"] == ["t0", "t1", "t2"]
+    summary = (report_dir / "summary.md").read_text("utf-8")
+    assert "100.0%" in summary and "模型 `m`" in summary
+
+
+def test_resume_only_runs_the_missing_tasks(tmp_path):
+    tasks = [mcq_task("B", f"t{i}") for i in range(3)]
+    settings = make_settings(tasks)
+    run_dir = tmp_path / "runs" / "r1"
+    write_jsonl(
+        run_dir / "config.json",
+        [
+            {
+                "settings": json.loads(json.dumps(dataclasses.asdict(settings))),
+                "n_tasks": 3,
+                "git_commit": "abc",
+            }
+        ],
+    )
+    done = [FakeAgent().run(task, "提示词") for task in tasks[:2]]
+    write_jsonl(run_dir / "trajectories.jsonl", done)
+
+    agent = FakeAgent()
+    metrics = run_evaluation(
+        agent, tasks, settings, run_dir=run_dir, report_dir=tmp_path / "reports", resume=True
+    )
+    assert agent.calls == ["t2"]
+    assert metrics["n"] == 3 and metrics["accuracy"] == 1.0
+    assert len(read_jsonl(run_dir / "trajectories.jsonl")) == 3
+
+
+def test_resume_refuses_when_the_settings_differ(tmp_path):
+    tasks = [mcq_task("B", "t0")]
+    run_dir = tmp_path / "runs" / "r1"
+    original = make_settings(tasks)
+    record = {
+        "settings": json.loads(json.dumps(dataclasses.asdict(original))),
+        "n_tasks": 1,
+        "git_commit": "abc",
+    }
+    write_jsonl(run_dir / "config.json", [record])
+    write_jsonl(run_dir / "trajectories.jsonl", [FakeAgent().run(tasks[0], "提示词")])
+    with pytest.raises(ValueError):
+        run_evaluation(
+            FakeAgent(),
+            tasks,
+            make_settings(tasks, concurrency=9),
+            run_dir=run_dir,
+            report_dir=tmp_path / "reports",
+            resume=True,
+        )
+
+
+def test_existing_run_needs_resume(tmp_path):
+    tasks = [mcq_task("B", "t0")]
+    run_dir = tmp_path / "runs" / "r1"
+    run_evaluation(
+        FakeAgent(), tasks, make_settings(tasks), run_dir=run_dir, report_dir=tmp_path / "reports"
+    )
+    with pytest.raises(FileExistsError):
+        run_evaluation(
+            FakeAgent(),
+            tasks,
+            make_settings(tasks),
+            run_dir=run_dir,
+            report_dir=tmp_path / "reports",
+        )
+
+
+def test_run_id_names_the_run():
+    settings = make_settings([mcq_task()])
+    assert new_run_id(settings).endswith("-m-s-d")

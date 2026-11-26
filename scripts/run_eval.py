@@ -1,0 +1,149 @@
+#!/usr/bin/env python3
+"""运行一次评测，或比较两次运行。
+
+用法:
+    uv run python -I scripts/run_eval.py --model gateway-deepseek --system baseline \\
+        --dataset medqa_mcq [--limit 50]
+    uv run python -I scripts/run_eval.py --model ... --system ... --dataset ... --resume <运行ID>
+    uv run python -I scripts/run_eval.py --compare <运行ID> <运行ID>
+
+评测集要先由 scripts/build_eval_sets.py 构建。原始轨迹写入 runs/<运行ID>/（不入库），
+指标与汇总表写入 reports/experiments/<运行ID>/。
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+from pathlib import Path
+
+from mediagent_gnn.agent.core import Agent, AgentConfig
+from mediagent_gnn.agent.prompts import answer_schema, system_prompt
+from mediagent_gnn.agent.tools import build_registry
+from mediagent_gnn.config import PROJECT_ROOT, load_models, load_systems
+from mediagent_gnn.eval.datasets import EVAL_DIR, file_sha256, load_tasks, sample_tasks
+from mediagent_gnn.eval.metrics import is_correct, paired_bootstrap
+from mediagent_gnn.eval.runner import (
+    RunSettings,
+    new_run_id,
+    read_jsonl,
+    run_evaluation,
+)
+from mediagent_gnn.llm.client import LLMClient
+
+REPORT_DIR = PROJECT_ROOT / "reports" / "experiments"
+
+
+def run(args) -> int:
+    models, systems = load_models(), load_systems()
+    if args.model not in models:
+        raise SystemExit(f"没有名为 {args.model} 的模型配置，可选：{'、'.join(models)}")
+    if args.system not in systems:
+        raise SystemExit(f"没有名为 {args.system} 的系统配置，可选：{'、'.join(systems)}")
+    model_config, system_config = models[args.model], systems[args.system]
+    if system_config.reflection:
+        raise SystemExit(f"反思校验模块还没有实现，系统 {args.system} 暂时不能运行")
+
+    dataset_file = EVAL_DIR / f"{args.dataset}.jsonl"
+    if not dataset_file.exists():
+        raise SystemExit(f"找不到评测集 {dataset_file}，请先运行 scripts/build_eval_sets.py")
+    tasks = sample_tasks(load_tasks(dataset_file), args.limit, args.sample_seed)
+    if not tasks:
+        raise SystemExit("评测集是空的")
+
+    client = LLMClient(model_config, cache_dir=args.runs_dir / "_cache")
+    agent = Agent(
+        client,
+        lambda task: build_registry(list(system_config.tools), answer_schema=answer_schema(task)),
+        config=AgentConfig(max_steps=args.max_steps, nudges=args.nudges),
+    )
+    agent.registry_factory(tasks[0])  # 工具没实现时在这里就报错，而不是跑到一半
+    settings = RunSettings(
+        model=model_config.name,
+        system=system_config.name,
+        dataset=args.dataset,
+        dataset_sha256=file_sha256(dataset_file),
+        task_ids=tuple(task.id for task in tasks),
+        concurrency=args.concurrency or model_config.max_concurrency,
+        max_steps=args.max_steps,
+        nudges=args.nudges,
+        system_prompt=system_prompt(has_tools=bool(system_config.tools)),
+    )
+    run_id = args.resume or new_run_id(settings)
+    print(
+        f"模型 {model_config.model}，系统 {system_config.name}，数据集 {args.dataset}，"
+        f"共 {len(tasks)} 题，并发 {settings.concurrency}，运行ID {run_id}",
+        flush=True,
+    )
+    metrics = run_evaluation(
+        agent,
+        tasks,
+        settings,
+        run_dir=args.runs_dir / run_id,
+        report_dir=REPORT_DIR / run_id,
+        resume=bool(args.resume),
+    )
+    print(
+        f"准确率 {metrics['accuracy']:.4f}（{metrics['correct']}/{metrics['n']}），"
+        f"未提交答案 {metrics['unsubmitted']}，用时 {metrics['wall_time_s']:.0f}s。"
+        f"结果在 {args.runs_dir / run_id}"
+    )
+    return 0
+
+
+def compare(first_id: str, second_id: str, runs_dir: Path) -> int:
+    """比较同一数据集上的两次运行：逐题配对，给出准确率之差及置信区间。"""
+    correctness, datasets = {}, {}
+    for run_id in (first_id, second_id):
+        run_dir = runs_dir / run_id
+        settings = json.loads((run_dir / "config.json").read_text("utf-8"))["settings"]
+        tasks = {task.id: task for task in load_tasks(EVAL_DIR / f"{settings['dataset']}.jsonl")}
+        correctness[run_id] = {
+            item["task_id"]: is_correct(tasks[item["task_id"]], item["answer"])
+            for item in read_jsonl(run_dir / "trajectories.jsonl")
+        }
+        datasets[run_id] = settings["dataset"]
+    if len(set(datasets.values())) != 1:
+        raise SystemExit(f"两次运行用的数据集不同（{datasets}），不能直接比较")
+    shared = sorted(set(correctness[first_id]) & set(correctness[second_id]))
+    result = paired_bootstrap(
+        [correctness[first_id][task_id] for task_id in shared],
+        [correctness[second_id][task_id] for task_id in shared],
+    )
+    low, high = result["ci95"]
+    print(
+        f"共有的 {result['n']} 道题上，{second_id} 比 {first_id} 的准确率"
+        f"{'高' if result['difference'] >= 0 else '低'} {abs(result['difference']) * 100:.2f} 个百分点，"
+        f"95% 置信区间 [{low * 100:.2f}, {high * 100:.2f}] 个百分点"
+    )
+    return 0
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
+    parser.add_argument("--model", help="configs/models.toml 里的模型名")
+    parser.add_argument("--system", help="configs/systems.toml 里的系统名")
+    parser.add_argument("--dataset", help="评测集名，如 medqa_mcq、fact_check")
+    parser.add_argument("--limit", type=int, help="只跑抽出来的多少道题（冒烟测试用）")
+    parser.add_argument("--sample-seed", type=int, default=0, help="配合 --limit 的抽样种子")
+    parser.add_argument("--concurrency", type=int, help="并发数，默认取模型配置里的值")
+    parser.add_argument("--max-steps", type=int, default=8, help="每道题最多调用多少次模型")
+    parser.add_argument("--nudges", type=int, default=1, help="模型不调用工具时最多提醒几次")
+    parser.add_argument("--resume", metavar="运行ID", help="接着一次没跑完的运行继续")
+    parser.add_argument(
+        "--compare", nargs=2, metavar=("运行ID", "运行ID"), help="比较两次运行的准确率差"
+    )
+    parser.add_argument("--runs-dir", type=Path, default=PROJECT_ROOT / "runs")
+    args = parser.parse_args()
+
+    if args.compare:
+        return compare(*args.compare, runs_dir=args.runs_dir)
+    if not (args.model and args.system and args.dataset):
+        parser.error("需要 --model、--system、--dataset，或者用 --compare")
+    return run(args)
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

@@ -1,0 +1,19 @@
+# 各系统：给 Agent 哪些知识类工具、是否开启反思校验。
+# submit_answer 不用写，所有系统自动带上。
+# 工具名对应 agent/tools.py 里注册的工具；图谱工具和 GNN 工具在后续阶段实现。
+
+[systems.baseline]        # ① 纯 LLM
+tools = []
+reflection = false
+
+[systems.kg]              # ② Agent + 图谱检索
+tools = ["kg_lookup", "kg_screen"]
+reflection = false
+
+[systems.kg_gnn]          # ③ ② + GNN 子图编码
+tools = ["kg_lookup", "kg_screen", "gnn_rank"]
+reflection = false
+
+[systems.kg_gnn_reflect]  # 选做：③ + 反思校验
+tools = ["kg_lookup", "kg_screen", "gnn_rank"]
+reflection = true

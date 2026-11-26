@@ -1,0 +1,9 @@
+# 各 LLM 后端。密钥不写在这里，只写环境变量名；真实密钥放在项目根目录的 .env。
+# 三类接口都兼容 OpenAI 的 chat completions，所以统一用 OpenAI SDK 访问。
+
+[models.gateway-deepseek]
+base_url = "https://agi.tongji.edu.cn/v1"
+model = "DeepSeek-V4.1-Flash"
+api_key_env = "TONGJI_AGI_API_KEY"
+max_concurrency = 2
+max_tokens = 8192

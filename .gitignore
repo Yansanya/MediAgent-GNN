@@ -36,6 +36,7 @@ runs/
 # ---- 编辑器 / 系统 ----
 .vscode/
 .idea/
+.zcode/
 .DS_Store
 *.swp
 
