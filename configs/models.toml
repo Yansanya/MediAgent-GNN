@@ -14,3 +14,10 @@ model = "GLM-5.3-Flash"
 api_key_env = "TONGJI_AGI_API_KEY"
 max_concurrency = 2
 max_tokens = 8192
+
+[models.gateway-qwen-flash-next]
+base_url = "https://agi.tongji.edu.cn/v1"
+model = "Qwen3.8-Flash-Next"
+api_key_env = "TONGJI_AGI_API_KEY"
+max_concurrency = 2
+max_tokens = 8192
