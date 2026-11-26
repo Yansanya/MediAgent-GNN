@@ -121,8 +121,11 @@ def build_fact_check(
 ) -> list[Task]:
     """从"下列说法正确/错误的是"类题目里抽带标准答案的陈述，正误各 n_per_class 条。
 
-    单选题里恰好一个选项符合题意：选正确的题目，被选中的选项是正确陈述，其余是错误陈述；
-    选错误的题目反过来。题干去掉提问部分后作为陈述的话题。
+    只用命题人明确认定了对错的选项：
+    - 错误陈述：选错误的题目里被选中的那个选项；
+    - 正确陈述：选正确的题目里被选中的选项，以及选错误的题目里其余的选项。
+    "选正确的"题目里没被选中的选项不用：它们不一定错，可能只是"不是最佳答案"。
+    题干去掉提问部分后作为陈述的话题。
     """
     questions_dir = raw_dir / "medqa/data_clean/questions"
     true_items: dict[tuple, tuple] = {}
@@ -132,18 +135,22 @@ def build_fact_check(
         for index, q in enumerate(mq.read_questions(path)):
             if (judgement := mq.split_judgement(q.question)) is None:
                 continue
-            positive = judgement.polarity == "pos"
             for letter, text in q.options:
                 if not mq.statement_like(text):
                     continue
                 keyed = letter == q.answer_key
-                source = f"{'pos' if positive else 'neg'}_{'keyed' if keyed else 'other'}"
-                items = true_items if keyed == positive else false_items
+                if judgement.polarity == "neg":  # 选错误的题目
+                    items = false_items if keyed else true_items
+                    source = f"neg_{'keyed' if keyed else 'other'}"
+                elif keyed:  # 选正确的题目，只用被选中的选项
+                    items, source = true_items, "pos_keyed"
+                else:
+                    continue
                 items.setdefault(
                     (judgement.topic, text),
                     (split, index, letter, text, judgement.topic, q.meta_info, source),
                 )
-    # 同一条陈述在一道题里是正确选项、在另一道题里是干扰项时，两边标签矛盾，剔除
+    # 同一条陈述在一道题里是正确选项、在另一道题里是被选中的错误选项时，标签矛盾，剔除
     for key in set(true_items) & set(false_items):
         del true_items[key], false_items[key]
     if len(true_items) < n_per_class or len(false_items) < n_per_class:

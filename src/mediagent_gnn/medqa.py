@@ -168,14 +168,21 @@ def is_case_question(text: str) -> bool:
 
 
 # "判断题"：问哪一项正确或错误。选项本身是一条条医学陈述，对错由命题人给定。
-_JUDGE_WORDS = re.compile(r"正确|错误|合理|合适|恰当|符合|准确")
-_NEGATIVE = re.compile(r"错误|不正确|不对|不准确|不合理|不合适|不恰当|不符合|除外|不是|不属于")
+_JUDGE_WORDS = re.compile(r"正确|错误|合理|合适|恰当|相符|符合|准确")
+_NEGATIVE = re.compile(
+    r"错误|不正确|不对|不准确|不合理|不合适|不恰当|不相符|不符合|除外|不是|不属于"
+)
+# 提问部分的写法："下列/以下" + "哪项/哪一个/哪一组" + 至多 6 个字的动词短语（如"处理""诊断"）
+# + 判别词 + "的是"。带否定词的写法要排在前面，否则"不相符合"会被切成"不相" + "符合"。
 _ASK_END = re.compile(
-    r"(下列|以下)?(哪(一)?项(中)?)?(最)?(是|属于)?"
-    r"(正确|错误|不正确|不对|不准确|不合理|不合适|不恰当|符合|不符合|准确|不准确)"
+    r"(下列|以下)?(?:(哪(一|些)?[项种个组])([^，,。；;？?]{0,6}?))?(最)?(是|属于)?"
+    r"(不相符(合)?|不符合|不正确|不对|不准确|不合理|不合适|不恰当"
+    r"|正确|错误|合理|合适|恰当|相符|符合|准确|不准确)"
     r"(的)?(是|项|说法|叙述|描述)?[？?]?$"
 )
-_GENERIC_END = re.compile(r"(说法|叙述|描述|选项|各项|项|中|的|是|下列|以下|哪(一)?项)+$")
+_GENERIC_END = re.compile(
+    r"(说法|叙述|描述|选项|各项|哪(一|些)?[项种个组]|项|中|的|是|下列|以下)+$"
+)
 _OPTION_REFERENCE = re.compile(
     r"[（(][A-D][）)]|选项|以上|上述|均(正确|错误|不对|不)|都(正确|错误|不对|不)|都对|全都"
 )
@@ -199,8 +206,9 @@ def _split_end(text: str, pattern: re.Pattern) -> tuple[str, str]:
 
 
 def _drop_generic(text: str) -> str:
-    """去掉话题首尾的"下列、说法、的是"这类不承载内容的词。"""
-    text = re.sub(r"^(下列|以下)", "", text).strip("，,。；; ")
+    """去掉话题里的"下列、说法、的是"这类不承载内容的词。"""
+    # "下列/以下"出现在开头或任一分句的开头
+    text = re.sub(r"(?:^|(?<=[，,。；;]))\s*(下列|以下)", "", text).strip("，,。；; ")
     while True:
         stripped = _GENERIC_END.sub("", text).strip("，,。；; ")
         if stripped == text:
@@ -220,7 +228,8 @@ def split_judgement(question: str) -> JudgementQuestion | None:
         if _JUDGE_WORDS.search(clause) and re.search(r"是|项|说法|叙述|描述|有|包括", clause):
             head, ask = _split_end(clause, _ASK_END)
             topic = _drop_generic("".join(clauses[:index]) + head).strip("，,。；; ")
-            if _JUDGE_WORDS.search(topic) or _NEGATIVE.search(topic):
+            negation_left = _JUDGE_WORDS.search(topic) or _NEGATIVE.search(topic)
+            if negation_left or topic.endswith(("不", "非", "无", "未", "没")):
                 return None
             polarity = "neg" if _NEGATIVE.search(ask or clause) else "pos"
             return JudgementQuestion(polarity, topic, ask)
