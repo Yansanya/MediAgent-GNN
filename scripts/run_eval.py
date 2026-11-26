@@ -20,7 +20,7 @@ from pathlib import Path
 from mediagent_gnn.agent.core import Agent, AgentConfig
 from mediagent_gnn.agent.prompts import answer_schema, system_prompt
 from mediagent_gnn.agent.tools import build_registry
-from mediagent_gnn.config import PROJECT_ROOT, load_models, load_systems
+from mediagent_gnn.config import PROJECT_ROOT, ConfigError, load_models, load_systems
 from mediagent_gnn.eval.datasets import EVAL_DIR, file_sha256, load_tasks, sample_tasks
 from mediagent_gnn.eval.metrics import is_correct, paired_bootstrap
 from mediagent_gnn.eval.runner import (
@@ -35,7 +35,10 @@ REPORT_DIR = PROJECT_ROOT / "reports" / "experiments"
 
 
 def run(args) -> int:
-    models, systems = load_models(), load_systems()
+    try:
+        models, systems = load_models(), load_systems()
+    except ConfigError as exc:
+        raise SystemExit(str(exc)) from None
     if args.model not in models:
         raise SystemExit(f"没有名为 {args.model} 的模型配置，可选：{'、'.join(models)}")
     if args.system not in systems:

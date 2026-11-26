@@ -14,7 +14,7 @@ import json
 
 from mediagent_gnn.agent.core import FORCED_SUBMIT
 from mediagent_gnn.agent.tools import SUBMIT_ANSWER, SUBMIT_DESCRIPTION, Tool, ToolRegistry
-from mediagent_gnn.config import load_models
+from mediagent_gnn.config import ConfigError, load_models
 from mediagent_gnn.llm.client import LLMClient
 
 ECHO_TOOL = Tool(
@@ -54,7 +54,10 @@ def main() -> int:
     parser.add_argument("--model", required=True, help="configs/models.toml 里的模型名")
     args = parser.parse_args()
 
-    models = load_models()
+    try:
+        models = load_models()
+    except ConfigError as exc:
+        raise SystemExit(str(exc)) from None
     if args.model not in models:
         raise SystemExit(f"没有名为 {args.model} 的模型配置，可选：{'、'.join(models)}")
     config = models[args.model]

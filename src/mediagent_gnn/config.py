@@ -30,6 +30,10 @@ def load_env(path: Path = ENV_FILE) -> int:
     return count
 
 
+class ConfigError(ValueError):
+    """配置文件或密钥有问题。脚本把它变成一句提示，而不是一段堆栈。"""
+
+
 @dataclass(frozen=True)
 class ModelConfig:
     """一个 LLM 后端（OpenAI 兼容的 chat 接口）。api_key 不会出现在 repr 里。"""
@@ -63,7 +67,7 @@ class SystemConfig:
 
 def _read_toml(path: Path) -> dict:
     if not path.exists():
-        raise FileNotFoundError(f"找不到配置文件：{path}")
+        raise ConfigError(f"找不到配置文件：{path}")
     return tomllib.loads(path.read_text("utf-8"))
 
 
@@ -74,11 +78,11 @@ def load_models(path: Path = CONFIG_DIR / "models.toml") -> dict[str, ModelConfi
     models = {}
     for name, raw in _read_toml(path).get("models", {}).items():
         if unknown := set(raw) - allowed:
-            raise ValueError(f"模型配置 {name} 有不认识的字段：{sorted(unknown)}")
+            raise ConfigError(f"模型配置 {name} 有不认识的字段：{sorted(unknown)}")
         env_name = raw.get("api_key_env")
         api_key = os.environ.get(env_name, "") if env_name else "none"
         if env_name and not api_key:
-            raise ValueError(f"模型 {name} 需要密钥：请在 .env 里设置 {env_name}")
+            raise ConfigError(f"模型 {name} 需要密钥：请在 .env 里设置 {env_name}")
         models[name] = ModelConfig(
             name=name, api_key=api_key, **{k: v for k, v in raw.items() if k != "api_key_env"}
         )
