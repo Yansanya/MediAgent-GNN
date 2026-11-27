@@ -4,49 +4,20 @@
 用法:
     uv run python -I scripts/collect_results.py
 
-读取 reports/experiments/<运行ID>/metrics.json；同一"模型 × 系统 × 数据集"有多次运行时
+读取 reports/experiments/<运行ID>/metrics.json；同一模型、系统、数据集有多次运行时
 取最新的一次。结果写入 reports/experiments/summary.md。
 """
 
 from __future__ import annotations
 
-import json
-
-from mediagent_gnn.config import PROJECT_ROOT
+from mediagent_gnn.eval.results import (
+    DATASET_NAMES,
+    GROUPS,
+    REPORT_DIR,
+    latest_runs,
+    load_records,
+)
 from mediagent_gnn.report import frac, md_table
-
-REPORT_DIR = PROJECT_ROOT / "reports" / "experiments"
-
-# 每个数据集在表里单列出来的分组
-GROUPS = {
-    "medqa_mcq": [
-        "题型：诊断",
-        "题型：治疗",
-        "题型：检查",
-        "题型：其他",
-        "病例题",
-        "子集：四个选项都是图谱疾病",
-        "子集：答案是图谱疾病",
-        "子集：答案是图谱药品（去剂型后）",
-    ],
-    "fact_check": ["临床类", "基础类", "涉及图谱实体", "不涉及图谱实体"],
-}
-DATASET_NAMES = {"medqa_mcq": "选择题 medqa_mcq", "fact_check": "陈述核对 fact_check"}
-
-
-def latest_runs(records: list[dict]) -> dict[tuple[str, str, str], dict]:
-    """按"模型 × 系统 × 数据集"保留最新的一次运行（records 按时间顺序给出）。"""
-    latest: dict[tuple[str, str, str], dict] = {}
-    for record in records:
-        settings = record["settings"]
-        latest[(settings["model"], settings["system"], settings["dataset"])] = record
-    return latest
-
-
-def load_records() -> list[dict]:
-    """按运行ID（以时间戳开头）排序读取各次运行的指标。"""
-    paths = sorted(REPORT_DIR.glob("*/metrics.json"))
-    return [json.loads(path.read_text("utf-8")) for path in paths]
 
 
 def _group_cell(metrics: dict, label: str) -> str:
