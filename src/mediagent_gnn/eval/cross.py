@@ -260,6 +260,18 @@ def _fact_check(tasks: dict[str, Task], runs: list[Run], correct: list[dict[str,
     }
 
 
+def error_patterns(flags: list[dict[str, bool]]) -> dict[tuple[bool, ...], list[str]]:
+    """按"哪些运行出了错"给题目归类：返回各种组合对应的题目ID（按题目ID排序）。
+
+    flags 的每一项是一次运行里各题是否出错（题目ID → 是否出错）；只统计各次运行共有的题。
+    """
+    shared = set.intersection(*(set(items) for items in flags))
+    patterns: dict[tuple[bool, ...], list[str]] = defaultdict(list)
+    for task_id in shared:
+        patterns[tuple(items[task_id] for items in flags)].append(task_id)
+    return {pattern: sorted(ids) for pattern, ids in patterns.items()}
+
+
 def disagreement_cases(analysis: dict, tasks: dict[str, Task], runs: list[Run]) -> dict:
     """analysis["task_ids"] 里每一类题的明细：题目内容，加上各次运行提交的答案和推理。"""
     return {

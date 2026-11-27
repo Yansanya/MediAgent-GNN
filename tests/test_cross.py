@@ -11,6 +11,7 @@ from mediagent_gnn.eval.cross import (
     Run,
     analyze,
     disagreement_cases,
+    error_patterns,
     report_markdown,
     run_labels,
     signed,
@@ -165,3 +166,17 @@ def test_mcq_report_has_no_statement_table():
 def test_at_least_two_runs_are_needed():
     with pytest.raises(ValueError):
         analyze(mcq_tasks(), [run("甲", "answer", t1="B")])
+
+
+def test_error_patterns_group_tasks_by_which_runs_got_them_wrong():
+    first = {"t1": True, "t2": True, "t3": False, "t4": False, "t5": True}
+    second = {"t1": True, "t2": False, "t3": False, "t4": True, "t6": True}
+    third = {"t1": False, "t2": True, "t3": False, "t4": True}
+
+    # t5、t6 不是三次运行共有的题，不算进来
+    assert error_patterns([first, second, third]) == {
+        (True, True, False): ["t1"],
+        (True, False, True): ["t2"],
+        (False, False, False): ["t3"],
+        (False, True, True): ["t4"],
+    }
