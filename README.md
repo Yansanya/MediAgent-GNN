@@ -33,8 +33,10 @@ cp .env.example .env   # 然后填入 TONGJI_AGI_API_KEY
 ├── data/
 │   ├── raw/                 #   原始数据集，由脚本下载，不入库
 │   ├── processed/eval/      #   评测集，由脚本构建，不入库
+│   ├── processed/kg/        #   清洗后的图谱，由脚本构建，不入库
 │   └── manifest.json        #   原始数据的来源、版本与 sha256，入库
-├── scripts/                 # 可执行脚本：下载、分析、构建评测集、运行评测
+├── resources/kg/            #   图谱清洗用到的人工确认清单，入库
+├── scripts/                 # 可执行脚本：下载、分析、图谱预处理、构建评测集、运行评测
 ├── src/mediagent_gnn/       # Python 包
 │   ├── agent/               #   Agent 循环、工具注册表、提示词
 │   ├── eval/                #   评测集、运行器、指标
@@ -82,6 +84,29 @@ uv run python -I scripts/analyze_medqa.py    # MedQA：规模、重复、题型�
 - `figures/`：图
 
 两个脚本固定了随机种子与输出顺序，连续运行的结果完全一致。
+
+## 图谱预处理
+
+```bash
+uv run python -I scripts/build_kg.py
+```
+
+把 OpenKG DiseaseKG 的原始记录清洗成节点表、边表和词典，写入 `data/processed/kg/`（不入库）：
+
+| 文件 | 内容 |
+|---|---|
+| `nodes.jsonl` | 实体：ID、类型、展示名、别名、标记；疾病带文本属性（简介、病因、预防等）和分类路径 |
+| `edges.jsonl` | 边：头、关系、尾，以及它来自原始数据里的哪些名称 |
+| `lexicon.jsonl` | 词典：一种写法 -> 对应的实体。写法包括规范名、别名和病人的口语说法 |
+| `meta.json` | 各关系的用途（核心图 / 疾病属性）、输入文件的 sha256、全部统计数字 |
+
+- 实体ID是"类型 + 规范化名"。同一个名称可以既是疾病又是症状，所以类型在ID里。
+- 核心图（给 GNN）用五类关系：症状、从复合症状里拆出的症状片段、常用药品、好评药品、并发症。所属科室、诊断检查、治疗方法作为疾病的属性，供工具查询。食物和在售药品不进图。
+- 官方 `relations.json` 里的 312,159 条关系逐条对账，每条都能查到去向：保留、剔除（附原因）或未采用。
+- 需要人来判断的两件事（哪些症状是爬虫噪声、口语说法对应哪个症状）记在人工确认的清单 `resources/kg/curation.toml` 里。模型只出候选（`scripts/kg_llm_candidates.py`），构建只读这份清单。
+- 清洗规则、每条规则的规模和对账表见 `reports/data_analysis/kg_cleaning.md`，由同一条命令生成。
+
+构建是确定性的：同样的原始数据和清单，输出逐字节相同。
 
 ## 评测
 

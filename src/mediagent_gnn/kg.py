@@ -9,6 +9,7 @@
 from __future__ import annotations
 
 import json
+import re
 import unicodedata
 from dataclasses import dataclass
 from pathlib import Path
@@ -96,6 +97,17 @@ class Triple:
 def normalize_name(name: str) -> str:
     """实体名规范化：统一全角/半角（NFKC）、去掉所有空白、拉丁字母转小写。"""
     return "".join(unicodedata.normalize("NFKC", name).split()).lower()
+
+
+# 复合症状名里的连接词：「发热伴寒战」「腰骶部或下腰部疼痛」「咽炎、舌炎、龈炎」这类没拆开的描述
+CONNECTOR = re.compile(r"[，,、；;]|伴|合并|和|及|或|与|以及")
+SPLIT_PATTERN = re.compile(r"[，,、；;]|伴有|伴随|伴|合并|以及|和|及|或|与")
+_ELLIPSIS = re.compile(r"(\.\.\.|…)$")
+
+
+def truncated(name: str) -> bool:
+    """名称是否以省略号结尾，即从网页截取时被截断，如「发热伴咳嗽、咯...」。"""
+    return bool(_ELLIPSIS.search(name))
 
 
 # 图谱药品名里常见的剂型后缀
