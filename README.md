@@ -36,6 +36,8 @@ cp .env.example .env   # 然后填入 TONGJI_AGI_API_KEY
 │   ├── processed/kg/        #   清洗后的图谱，由脚本构建，不入库
 │   └── manifest.json        #   原始数据的来源、版本与 sha256，入库
 ├── resources/kg/            #   图谱清洗用到的人工确认清单，入库
+├── models/                  #   本地部署的开源模型权重，由脚本下载，不入库
+│   └── manifest.json        #   模型的来源、版本与 sha256，入库
 ├── scripts/                 # 可执行脚本：下载、分析、图谱预处理、构建评测集、运行评测
 ├── src/mediagent_gnn/       # Python 包
 │   ├── agent/               #   Agent 循环、工具注册表、提示词
@@ -69,6 +71,48 @@ uv run python -I scripts/download_data.py --verify-only
 - MedQA 官方数据发布在 Google Drive，本机访问不了。ModelScope 上的镜像就是官方的 `data_clean.zip`。
 - 官方划分文件是干净的；题库全量文件 `*qbank.jsonl` 里有 2 行含 `NaN`，加载时默认会报错。
 - 大陆测试集里有 379 道题与训练集题干相同，做 few-shot 举例时要避开。
+
+## 本地模型
+
+除了学校网关上的模型，还可以用本地部署的开源模型。权重不入 git，下载和校验的办法与原始数据相同：
+
+```bash
+uv run python -I scripts/download_models.py            # 已存在的文件校验通过后会跳过；中断后重跑会续传
+uv run python -I scripts/download_models.py --verify-only
+```
+
+| 模型 | 来源 | 许可 | 大小 |
+|---|---|---|---|
+| 通义千问 Qwen3.5-9B | ModelScope `Qwen/Qwen3.5-9B`（备用：hf-mirror.com） | Apache-2.0 | 19.3 GB |
+
+每个文件固定到具体提交并带 sha256。sha256 取自 ModelScope 的 LFS 元数据，权重和 `tokenizer.json` 另与 HuggingFace 的 LFS 元数据核对一致；其余小文件在 HuggingFace 上不经 LFS 存储，用它的 git blob 哈希校验。
+
+用 vLLM 起一个 OpenAI 兼容的服务（本机 conda 环境 `qwen35`）：
+
+```bash
+CUDA_HOME=/home/ubuntu/miniconda3/envs/qwen35 \
+/home/ubuntu/miniconda3/envs/qwen35/bin/vllm serve models/Qwen3.5-9B \
+  --served-model-name Qwen3.5-9B \
+  --language-model-only \
+  --reasoning-parser qwen3 \
+  --enable-auto-tool-choice --tool-call-parser qwen3_coder \
+  --max-model-len 131072 \
+  --gpu-memory-utilization 0.6 \
+  --host 127.0.0.1 --port 8000
+```
+
+- `--language-model-only`：按官方模型卡的说明，只加载语言模型、跳过视觉编码器（评测全是文本）。实测权重占 16.8 GiB。
+- `--enable-auto-tool-choice`、`--tool-call-parser qwen3_coder`、`--reasoning-parser qwen3`：Qwen3.5 官方模型卡给出的工具调用写法，最后一个参数让思考内容单独放在 `reasoning_content` 里。不带前两个参数时模型不能调用工具，`check_backend.py` 不会通过。
+- `--gpu-memory-utilization 0.6`：总共占约 29 GB 显存，其中 KV 缓存 9 GiB（约 29 万 token，远多于每题实际用到的几千），其余留给同机的其它任务。
+
+服务起来后，对应的模型配置是 `local-qwen3-5-9b`，照常检查后端、运行评测：
+
+```bash
+uv run python -I scripts/check_backend.py --model local-qwen3-5-9b
+uv run python -I scripts/run_eval.py --model local-qwen3-5-9b --system baseline --dataset medqa_mcq --limit 50
+```
+
+这份配置关掉了 Qwen3.5 默认开启的思考模式，原因写在 `configs/models.toml` 的注释里；服务本身不限定思考模式，两种都由配置切换。
 
 ## 数据分析
 

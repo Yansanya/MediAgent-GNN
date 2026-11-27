@@ -25,6 +25,9 @@ data/cache/
 checkpoints/
 runs/
 
+# ---- 本地部署的开源模型权重（体积大且可由脚本复现，不入库；来源与校验和见 models/manifest.json）----
+models/*/
+
 # ---- 密钥 / 本地配置 ----
 .env
 .env.*
