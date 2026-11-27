@@ -18,39 +18,14 @@ lobe-icons 里的 `zhipu`、`chatglm`、`qingyan` 是智谱早期的旧标，不
 
 ## 在 matplotlib 柱状图上使用
 
+把图标放到图上的函数是 `mediagent_gnn.plotting` 里的 `add_icon`：
+
 ```python
 from pathlib import Path
 
 import matplotlib.pyplot as plt
-from matplotlib.offsetbox import AnnotationBbox, OffsetImage
 
-from mediagent_gnn.plotting import save_figure, use_chinese_font
-
-ICON_DIR = Path("reports/assets/model_icons/color")
-
-
-def add_icon(ax, x, y, png, *, va="bottom", pad_pt=4, size_pt=26, ycoords="data"):
-    """在 (x, y) 处放一个模型图标。
-
-    水平居中；va="bottom" 放在该点上方，"top" 放在下方，间距 pad_pt 磅；size_pt 是图标边长（磅）。
-    ycoords="axes fraction" 时，y 表示在纵向上占坐标轴高度的比例，可用来把图标放到 x 轴下方。
-    """
-    img = plt.imread(png)
-    # zoom 的单位是"磅 / 像素"，图标边长因此恒为 size_pt 磅，不随保存时的 dpi 变化
-    icon = OffsetImage(img, zoom=size_pt / img.shape[0], interpolation="lanczos")
-    ax.add_artist(
-        AnnotationBbox(
-            icon,
-            (x, y),
-            xycoords=("data", ycoords),
-            xybox=(0, pad_pt if va == "bottom" else -pad_pt),
-            boxcoords="offset points",  # 不指定的话，xybox 会被按与 xy 相同的坐标系解释
-            box_alignment=(0.5, 0 if va == "bottom" else 1),
-            frameon=False,
-            pad=0,
-        )
-    )
-
+from mediagent_gnn.plotting import add_icon, save_figure, use_chinese_font
 
 use_chinese_font()
 models = {
@@ -65,15 +40,25 @@ fig, ax = plt.subplots(figsize=(6, 4))
 bars = ax.bar(models.keys(), scores.values(), width=0.6)
 ax.set_ylim(0, 100)  # 顶端要留出放图标的空间
 for bar, name in zip(bars, models.values()):
-    add_icon(ax, bar.get_x() + bar.get_width() / 2, bar.get_height(), ICON_DIR / f"{name}.png")
+    add_icon(ax, name, (bar.get_x() + bar.get_width() / 2, bar.get_height()), dy=4, size=26)
 save_figure(fig, Path("reports/experiments/accuracy.png"))
 ```
 
 要把图标放到 x 轴下方当标签用，把上面以 `for bar, name in` 开头的两行循环换成：
 
 ```python
-size_pt = 26
-ax.tick_params(axis="x", pad=size_pt + 12)  # 把模型名往下挪，给图标让位
+size = 26
+ax.tick_params(axis="x", pad=size + 12)  # 把模型名往下挪，给图标让位
 for x, name in enumerate(models.values()):
-    add_icon(ax, x, 0, ICON_DIR / f"{name}.png", va="top", ycoords="axes fraction", size_pt=size_pt)
+    add_icon(ax, name, (x, 0), ycoords="axes fraction", va="top", dy=-4, size=size)
 ```
+
+`add_icon(ax, name, xy, ...)` 的参数：
+
+- `name`：图标文件名，如 `"qwen"`；`variant` 选目录，默认 `"color"`。
+- `xy`：放图标的点；`xcoords`、`ycoords` 是它各自的坐标系，写法同 `annotate` 的 `xycoords`。
+- `ha`、`va`：图标相对这个点的对齐方式。
+- `dx`、`dy`：在此之上再偏移多少磅。
+- `size`：图标边长（磅），不随保存时的 dpi 变化。
+
+项目里 `scripts/plot_results.py` 画的实验结果图用的就是这些图标。

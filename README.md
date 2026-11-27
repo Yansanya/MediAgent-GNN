@@ -154,6 +154,27 @@ uv run python -I scripts/run_eval.py --compare <运行ID> <运行ID>
 - 模型的响应缓存在 `runs/_cache/`。同样的请求第二次起不再发送，所以重跑和续跑不会重复消耗额度。
 - 汇总各次运行的指标：`uv run python -I scripts/collect_results.py`，写入 `reports/experiments/summary.md`。
 
+### 结果图表
+
+```bash
+uv run python -I scripts/plot_results.py                # 纯 LLM（baseline）的结果
+uv run python -I scripts/plot_results.py --system kg    # 别的系统，跑完后同样一条命令
+```
+
+与 `collect_results.py` 读同一批运行记录（各模型取最新的一次），图写入 `reports/experiments/figures/`，可以直接放进幻灯片。模型图标来自 `reports/assets/model_icons/`。
+
+| 文件 | 内容 |
+|---|---|
+| `exp_accuracy_<数据集>.png` | 准确率：每个模型一根渐变柱，柱顶是数值和图标，纵轴从 0 起 |
+| `exp_accuracy_<数据集>_zoom.png` | 同上，纵轴从略低于最小置信区间处画起（图上标了起点），差别看得更清楚 |
+| `exp_fact_check_errors.png` | 认可错误率和误报率各一张渐变柱状图，都越低越好；下方是配对自助法给出的差值说明 |
+| `exp_cost_<数据集>.png` | token 用量（M）和耗时（min），数值后面直接带单位 |
+| `exp_table.png` | 关键数字总表，各列里最好的数加粗 |
+
+所有图共用一套样式，定义在 `src/mediagent_gnn/plotting.py`，以后新增的图也用它：`use_report_style()` 设配色和字体，`standard_axes()` 画坐标轴，`gradient_columns()` 画渐变柱和柱顶的数值、图标。
+
+陈述核对图下方的差值说明要用到逐题答案，需要 `runs/` 下还留着这些运行的轨迹，并且评测集此后没有被重新构建过；不具备这个条件时只省略这句话，图照常生成。
+
 ### 逐题交叉分析
 
 ```bash

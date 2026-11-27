@@ -217,7 +217,7 @@
 
 ## 六、基线结果（系统①，2026-11-26）
 
-三个模型的完整对比表由 `scripts/collect_results.py` 生成，在 `reports/experiments/summary.md`；逐题的交叉分析由 `scripts/cross_analysis.py` 生成，在 `reports/experiments/cross_analysis/`。
+三个模型的完整对比表由 `scripts/collect_results.py` 生成，在 `reports/experiments/summary.md`；逐题的交叉分析由 `scripts/cross_analysis.py` 生成，在 `reports/experiments/cross_analysis/`；对比图由 `scripts/plot_results.py` 生成，在 `reports/experiments/figures/`。
 
 | 评测集 | 指标 | DeepSeek-V4.1-Flash | GLM-5.3-Flash | Qwen3.8-Flash-Next |
 |---|---|---|---|---|
