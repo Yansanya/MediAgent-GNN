@@ -22,7 +22,7 @@ api_key_env = "TONGJI_AGI_API_KEY"
 max_concurrency = 2
 max_tokens = 8192
 
-# 本地部署的模型：先用 vLLM 起服务（命令见 README 的"本地模型"一节），不需要密钥。
+# 本地部署的模型：先用 scripts/serve_local_model.sh 起服务（说明写在脚本开头），不需要密钥。
 # 配置名里不能有点号（TOML 会把点号当成层级分隔符），所以写成 qwen3-5-9b。
 # 关掉了思考模式（Qwen3.5 默认是开着的）：抽 40 题粗测，开与关的准确率和认可错误率没有差别，
 # 但开着时输出 token 多 3–5 倍、耗时多数倍，个别题目还会思考到输出上限、超过默认的 120 秒超时。

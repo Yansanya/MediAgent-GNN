@@ -87,23 +87,20 @@ uv run python -I scripts/download_models.py --verify-only
 
 每个文件固定到具体提交并带 sha256。sha256 取自 ModelScope 的 LFS 元数据，权重和 `tokenizer.json` 另与 HuggingFace 的 LFS 元数据核对一致；其余小文件在 HuggingFace 上不经 LFS 存储，用它的 git blob 哈希校验。
 
-用 vLLM 起一个 OpenAI 兼容的服务（本机 conda 环境 `qwen35`）：
+用 vLLM 起一个 OpenAI 兼容的服务（本机 conda 环境 `qwen35`）。`scripts/serve_local_model.sh` 把启动、等待就绪和关闭都包好了：
 
 ```bash
-CUDA_HOME=/home/ubuntu/miniconda3/envs/qwen35 \
-/home/ubuntu/miniconda3/envs/qwen35/bin/vllm serve models/Qwen3.5-9B \
-  --served-model-name Qwen3.5-9B \
-  --language-model-only \
-  --reasoning-parser qwen3 \
-  --enable-auto-tool-choice --tool-call-parser qwen3_coder \
-  --max-model-len 131072 \
-  --gpu-memory-utilization 0.6 \
-  --host 127.0.0.1 --port 8000
+scripts/serve_local_model.sh               # 后台启动，等到服务就绪才返回；日志在 runs/local_qwen_vllm.log
+scripts/serve_local_model.sh --stop        # 用完以后关掉，释放显存
+scripts/serve_local_model.sh --foreground  # 在前台运行、直接看日志，Ctrl+C 关闭
 ```
 
-- `--language-model-only`：按官方模型卡的说明，只加载语言模型、跳过视觉编码器（评测全是文本）。实测权重占 16.8 GiB。
-- `--enable-auto-tool-choice`、`--tool-call-parser qwen3_coder`、`--reasoning-parser qwen3`：Qwen3.5 官方模型卡给出的工具调用写法，最后一个参数让思考内容单独放在 `reasoning_content` 里。不带前两个参数时模型不能调用工具，`check_backend.py` 不会通过。
-- `--gpu-memory-utilization 0.6`：总共占约 29 GB 显存，其中 KV 缓存 9 GiB（约 29 万 token，远多于每题实际用到的几千），其余留给同机的其它任务。
+脚本开头写全了说明：服务地址、模型名、怎么判断就绪、有哪些参数。几个要点：
+
+- 启动前会检查权重、conda 环境、显卡和端口；服务已经在运行时直接返回，不会重复启动。权重不在了就回到上面的下载命令。
+- 显卡是共用的：服务占用的显存约为"显存总量 × `--gpu-memory-utilization`"，默认 0.6，实测约 29 GB（其中权重 16.8 GiB、KV 缓存 9 GiB）。用完记得 `--stop`。
+- vLLM 的参数照 Qwen3.5 官方模型卡的写法：`--language-model-only` 只加载语言模型、跳过视觉编码器（评测全是文本）；`--enable-auto-tool-choice` 和 `--tool-call-parser qwen3_coder` 开启原生工具调用，少了它们 `check_backend.py` 不会通过；`--reasoning-parser qwen3` 让思考内容单独放在 `reasoning_content` 里。
+- 端口默认 8000，与 `configs/models.toml` 里 `local-qwen3-5-9b` 的 `base_url` 对应，改端口要两处一起改。
 
 服务起来后，对应的模型配置是 `local-qwen3-5-9b`，照常检查后端、运行评测：
 
