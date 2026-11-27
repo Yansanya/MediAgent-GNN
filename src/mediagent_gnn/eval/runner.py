@@ -13,6 +13,7 @@ from typing import Any
 
 from mediagent_gnn.config import PROJECT_ROOT
 from mediagent_gnn.eval.metrics import summarize
+from mediagent_gnn.files import read_jsonl, write_jsonl
 from mediagent_gnn.report import frac, md_table
 from mediagent_gnn.task import Task
 
@@ -38,18 +39,6 @@ class RunSettings:
 
 def new_run_id(settings: RunSettings) -> str:
     return f"{time.strftime('%Y%m%d-%H%M%S')}-{settings.model}-{settings.system}-{settings.dataset}"
-
-
-def read_jsonl(path: Path) -> list[dict]:
-    with path.open(encoding="utf-8") as handle:
-        return [json.loads(line) for line in handle if line.strip()]
-
-
-def write_jsonl(path: Path, records: list[dict]) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    lines = [json.dumps(record, ensure_ascii=False, sort_keys=True) for record in records]
-    text = "\n".join(lines)
-    path.write_text(text + "\n" if text else "", "utf-8")  # 没有记录时是真正的空文件
 
 
 def _canonical(value: Any) -> str:

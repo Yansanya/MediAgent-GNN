@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import collections
-import hashlib
 import json
 import random
 import re
@@ -12,6 +11,7 @@ from pathlib import Path
 from mediagent_gnn import kg as kgio
 from mediagent_gnn import medqa as mq
 from mediagent_gnn.config import PROJECT_ROOT
+from mediagent_gnn.files import file_sha256
 from mediagent_gnn.task import Task
 
 EVAL_DIR = PROJECT_ROOT / "data" / "processed" / "eval"
@@ -49,10 +49,6 @@ def sample_tasks(tasks: list[Task], limit: int | None, seed: int) -> list[Task]:
         return list(tasks)
     picked = random.Random(seed).sample(tasks, limit)
     return sorted(picked, key=lambda task: task.id)
-
-
-def file_sha256(path: Path) -> str:
-    return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
 class EntityLinker:
