@@ -96,7 +96,9 @@ def row(label: str, tasks: list, found: dict, control: dict | None, tool: str) -
 
     trajectory = found["_answers"]
     used = [task for task in tasks if trajectory.get(task.id, {}).get("tool_calls", {}).get(tool)]
-    cells = [label, f"{len(used)}/{len(tasks)}", frac(found["metrics"]["accuracy"])]
+    # 准确率按这批题算：对照行取自全量运行，它的总体准确率不是这批题的
+    graded = [is_correct(task, trajectory[task.id].get("answer")) for task in tasks if task.id in trajectory]
+    cells = [label, f"{len(used)}/{len(tasks)}", frac(sum(graded) / len(graded))]
     if control is None:
         cells.append("—")
     else:
