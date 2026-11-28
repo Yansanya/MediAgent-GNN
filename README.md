@@ -249,7 +249,7 @@ uv run python -I scripts/plot_results.py --system kg    # 别的系统，跑完�
 | `exp_cost_<数据集>.png` | token 用量（M）和耗时（min），数值后面直接带单位 |
 | `exp_table.png` | 关键数字总表，各列里最好的数加粗 |
 
-所有图共用一套样式，定义在 `src/mediagent_gnn/plotting.py`，以后新增的图也用它：`use_report_style()` 设配色和字体，`standard_axes()` 画坐标轴，`gradient_columns()` 画渐变柱和柱顶的数值、图标。
+所有图共用一套样式，定义在 `src/mediagent_gnn/plotting.py`，以后新增的图也用它：`use_report_style()` 设配色和字体，`standard_axes()` 画坐标轴，`gradient_columns()` 画渐变柱和柱顶的数值、图标。以后比较不同的系统时，模型图标下方用一排小圆点表示这个系统具备的能力，角标素材和用法见 `reports/assets/capability_icons/`。
 
 陈述核对图下方的差值说明要用到逐题答案，需要 `runs/` 下还留着这些运行的轨迹，并且评测集此后没有被重新构建过；不具备这个条件时只省略这句话，图照常生成。
 

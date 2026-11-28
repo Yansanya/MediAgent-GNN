@@ -6,11 +6,14 @@
 - 柱顶之上标数值和模型图标，数值后面直接带单位；有置信区间时画成柱顶的一小段线；
 - 横轴一根柱子一个名字，纵轴刻度后面带单位，不画上、右、左三条边线，只留浅灰的横向网格线；
 - 每个评测集单独一张图，图里不写标题、图例和说明文字。
+
+比较不同的系统时，模型图标下面再加一排"底座圆点"，表示这个系统具备哪些能力（add_capabilities）。
 """
 
 from __future__ import annotations
 
 import math
+from collections.abc import Collection, Iterable
 
 import matplotlib
 
@@ -19,6 +22,7 @@ import matplotlib.patheffects as pe  # 必须在选择后端之后导入
 import matplotlib.pyplot as plt  # 必须在选择后端之后导入
 import numpy as np
 from matplotlib.colors import LinearSegmentedColormap, to_rgb
+from matplotlib.legend_handler import HandlerBase
 from matplotlib.offsetbox import AnnotationBbox, OffsetImage
 from matplotlib.path import Path
 
@@ -29,6 +33,16 @@ CHINESE_FONTS = ["Noto Sans CJK SC", "Noto Sans CJK JP", "Droid Sans Fallback"]
 
 # 各模型的图标，来源、协议与全部样式见该目录下的 README
 ICON_DIR = PROJECT_ROOT / "reports" / "assets" / "model_icons"
+
+# 各能力的角标，来源、协议与全部样式见该目录下的 README
+CAPABILITY_DIR = PROJECT_ROOT / "reports" / "assets" / "capability_icons"
+# 能力加入系统的先后，也是圆点从左到右的顺序
+CAPABILITIES = ("kg", "gnn", "reflection")
+CAPABILITY_NAMES = {"kg": "图谱检索", "gnn": "GNN", "reflection": "反思校验"}
+_CAPABILITY_GAP = 2.5  # 模型图标和圆点之间的间距（磅）
+_CAPABILITY_DOT = 0.3  # 圆点边长占图标边长的比例
+_CAPABILITY_DOT_MIN = 9.0  # 圆点的最小边长（磅）
+_CAPABILITY_SPACING = 1.32  # 相邻两个圆点中心的距离，是圆点边长的倍数
 
 # 标准样式里各部分的颜色：正文、次要文字、网格线、边线、刻度
 INK, MUTED, GRID, RULE, TICK = "#111827", "#6B7280", "#E5E7EB", "#D1D5DB", "#4B5563"
@@ -73,6 +87,37 @@ def load_icon(name: str, variant: str = "color") -> np.ndarray:
     return plt.imread(ICON_DIR / variant / f"{name}.png")
 
 
+def _place_image(
+    ax,
+    image: np.ndarray,
+    xy: tuple[float, float],
+    *,
+    xcoords: str,
+    ycoords: str,
+    ha: str,
+    va: str,
+    dx: float,
+    dy: float,
+    size: float,
+) -> None:
+    """把一张正方形的 RGBA 图放在 (x, y) 旁边，边长是 size 磅。坐标系和对齐方式的写法见 add_icon。"""
+    # zoom 的单位是"磅 / 像素"，图的边长因此恒为 size 磅，不随保存时的 dpi 变化
+    icon = OffsetImage(image, zoom=size / image.shape[0], interpolation="lanczos")
+    ax.add_artist(
+        AnnotationBbox(
+            icon,
+            xy,
+            xycoords=(xcoords, ycoords),
+            xybox=(dx, dy),
+            # 不指定 boxcoords 的话，xybox 会被按与 xy 相同的坐标系解释；这里要的是相对 xy 偏移多少磅
+            boxcoords="offset points",
+            box_alignment=(_ALIGN[ha], _ALIGN[va]),
+            frameon=False,
+            pad=0,
+        )
+    )
+
+
 def add_icon(
     ax,
     name: str,
@@ -93,21 +138,117 @@ def add_icon(
     ha、va 是图标相对该点的对齐方式，dx、dy 是在此之上再偏移多少磅；size 是图标边长（磅），
     不随保存时的 dpi 变化。
     """
-    image = load_icon(name, variant)
-    # zoom 的单位是"磅 / 像素"，图标边长因此恒为 size 磅
-    icon = OffsetImage(image, zoom=size / image.shape[0], interpolation="lanczos")
-    ax.add_artist(
-        AnnotationBbox(
-            icon,
+    _place_image(
+        ax,
+        load_icon(name, variant),
+        xy,
+        xcoords=xcoords,
+        ycoords=ycoords,
+        ha=ha,
+        va=va,
+        dx=dx,
+        dy=dy,
+        size=size,
+    )
+
+
+def load_capability(name: str) -> np.ndarray:
+    """读取一个能力的角标（RGBA）：CAPABILITIES 里的名字，或 "empty"（没具备的能力处的空圈）。"""
+    return plt.imread(CAPABILITY_DIR / "png" / f"{name}.png")
+
+
+def capability_dot_pt(icon_pt: float) -> float:
+    """圆点的边长（磅）：约为图标边长的三成，但不小于 _CAPABILITY_DOT_MIN。"""
+    return max(_CAPABILITY_DOT_MIN, round(icon_pt * _CAPABILITY_DOT))
+
+
+def add_capabilities(
+    ax,
+    xy: tuple[float, float],
+    model_icon: str | None,
+    capabilities: Collection[str],
+    *,
+    icon_pt: float,
+    dy: float = 0.0,
+    xcoords: str = "data",
+    ycoords: str = "data",
+) -> float:
+    """在 (x, y) 上方放一个系统的图标：模型图标，下面一排"底座圆点"表示它具备哪些能力。
+
+    位置固定是 CAPABILITIES 里的三个，从左到右；具备的能力是亮着的彩色圆点，不具备的是浅灰的空圈。
+    model_icon 是模型图标的名字，只画圆点时写 None。返回整叠图标一共占了多少磅（从 xy 往上算），
+    调用方据此在柱顶留白。坐标系的写法见 add_icon；对齐方式固定是水平居中、底边贴着 xy 再偏移 dy。
+    """
+    unknown = set(capabilities) - set(CAPABILITIES)
+    if unknown:
+        raise ValueError(f"不认识的能力：{sorted(unknown)}；可用的有 {CAPABILITIES}")
+    dot = capability_dot_pt(icon_pt)
+    for index, name in enumerate(CAPABILITIES):
+        _place_image(
+            ax,
+            load_capability(name if name in capabilities else "empty"),
             xy,
-            xycoords=(xcoords, ycoords),
-            xybox=(dx, dy),
-            # 不指定 boxcoords 的话，xybox 会被按与 xy 相同的坐标系解释；这里要的是相对 xy 偏移多少磅
-            boxcoords="offset points",
-            box_alignment=(_ALIGN[ha], _ALIGN[va]),
-            frameon=False,
-            pad=0,
+            xcoords=xcoords,
+            ycoords=ycoords,
+            ha="center",
+            va="bottom",
+            dx=(index - 1) * dot * _CAPABILITY_SPACING,
+            dy=dy,
+            size=dot,
         )
+    if not model_icon:
+        return dot
+    # 图标踩在圆点上：圆点贴着 xy，图标在圆点上面
+    add_icon(
+        ax,
+        model_icon,
+        xy,
+        xcoords=xcoords,
+        ycoords=ycoords,
+        dy=dy + dot + _CAPABILITY_GAP,
+        size=icon_pt,
+    )
+    return dot + _CAPABILITY_GAP + icon_pt
+
+
+class _LegendImage(OffsetImage):
+    """图例里的角标图片。
+
+    图例画它里面的元素时不做坐标平移，而图例自己的位置要到绘制时才定下来；所以在 draw 里用图例项
+    小框的变换 trans，把偏移量换算成画布坐标。
+    """
+
+    def __init__(self, image: np.ndarray, side: float, corner, trans):
+        super().__init__(image, zoom=side / image.shape[0], interpolation="lanczos")
+        self._corner, self._trans = corner, trans
+
+    def draw(self, renderer) -> None:
+        self.set_offset(self._trans.transform(self._corner))
+        super().draw(renderer)
+
+
+class _ImageHandler(HandlerBase):
+    """图例里用一张图（RGBA 数组）代替色块。"""
+
+    def create_artists(self, legend, handle, xdescent, ydescent, width, height, fontsize, trans):
+        return [_LegendImage(handle, height, (xdescent, -ydescent), trans)]
+
+
+def capability_legend(ax, names: Iterable[str] = CAPABILITIES, **options) -> None:
+    """一行图例：每个能力一个角标加名字。ax 一般是一条不画坐标轴的细栏。"""
+    names = list(names)
+    unknown = set(names) - set(CAPABILITIES)
+    if unknown:
+        raise ValueError(f"不认识的能力：{sorted(unknown)}；可用的有 {CAPABILITIES}")
+    ax.legend(
+        [load_capability(name) for name in names],
+        [CAPABILITY_NAMES[name] for name in names],
+        handler_map={np.ndarray: _ImageHandler()},
+        frameon=False,
+        handleheight=2.0,
+        handlelength=2.0,
+        borderaxespad=0.1,
+        **{"ncol": len(names), **options},  # 默认横着排成一行
     )
 
 
@@ -258,6 +399,7 @@ def gradient_columns(
     *,
     fmt: str,
     icons: list[str | None] | None = None,
+    capabilities: list[Collection[str]] | None = None,
     whiskers: list[tuple[float, float]] | None = None,
     subs: list[str] | None = None,
     label_pt: float = 11.5,
@@ -268,10 +410,18 @@ def gradient_columns(
     柱子从 low 画到各自的值，颜色依次是 colors。fmt 是数值的写法；icons 是柱顶的模型图标，
     没有图标的写 None；subs 是数值上方的一行小字（如样本数）。whiskers 给出时是各柱的置信区间，
     画成柱顶的一小段线，数值和图标放在区间上端之上。坐标范围和刻度要先用 standard_axes 定好。
+
+    capabilities 给出时是各柱具备的能力（名字取自 CAPABILITIES），数值上面放的是"底座圆点 + 模型图标"
+    （见 add_capabilities），icons 此时是各柱的模型图标。
     """
+    if capabilities is not None and len(capabilities) != len(values):
+        raise ValueError("capabilities 要和 values 一一对应")
     # 先把版式定下来：渐变柱的圆角半径要用到坐标轴的实际大小，柱顶留白也要按它来算
     ax.figure.tight_layout()
-    needed = 7 + (_SUB_PT * 1.4 if subs else 0) + label_pt * 1.3 + 5 + icon_pt
+    stack = icon_pt
+    if capabilities is not None:
+        stack += _CAPABILITY_GAP + capability_dot_pt(icon_pt)
+    needed = 7 + (_SUB_PT * 1.4 if subs else 0) + label_pt * 1.3 + 5 + stack
     reserve_top(ax, needed, top)
     xs = np.arange(len(values))
     for x, value, color in zip(xs, values, colors, strict=True):
@@ -308,5 +458,15 @@ def gradient_columns(
             fontweight="bold",
             color=INK,
         )
-        if icons and icons[index]:
-            add_icon(ax, icons[index], (x, anchor), dy=dy + label_pt * 1.3 + 5, size=icon_pt)
+        above = dy + label_pt * 1.3 + 5  # 底座圆点的底边从这里开始（没有圆点时是图标）
+        if capabilities is not None:
+            add_capabilities(
+                ax,
+                (x, anchor),
+                icons[index] if icons else None,
+                capabilities[index],
+                icon_pt=icon_pt,
+                dy=above,
+            )
+        elif icons and icons[index]:
+            add_icon(ax, icons[index], (x, anchor), dy=above, size=icon_pt)

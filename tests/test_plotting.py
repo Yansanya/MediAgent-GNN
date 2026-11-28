@@ -8,8 +8,13 @@ import matplotlib.pyplot as plt
 import pytest
 
 from mediagent_gnn.plotting import (
+    CAPABILITIES,
+    add_capabilities,
     add_icon,
+    capability_dot_pt,
+    capability_legend,
     gradient_columns,
+    load_capability,
     load_icon,
     nice_ceiling,
     reserve_top,
@@ -138,3 +143,105 @@ def test_ticks_and_ceiling_do_not_go_past_the_top():
     assert list(ticks_between(92, 96, 2)) == [92, 94, 96]
     assert nice_ceiling(3.18, 1) == 4.0
     assert nice_ceiling(0.86, 0.25) == 1.0
+
+
+def test_capability_dots_sit_under_the_model_icon_in_a_fixed_row():
+    fig, ax = plt.subplots(figsize=(6, 4))
+    height = add_capabilities(ax, (0, 0), "qwen", ["kg", "gnn"], icon_pt=36)
+    fig.canvas.draw()
+    renderer = fig.canvas.get_renderer()
+    pixels = fig.dpi / 72  # 一磅有多少像素
+
+    *dots, icon = ax.artists
+    assert len(dots) == len(CAPABILITIES)  # 不具备的能力也占一个位置
+    anchor = ax.transData.transform((0, 0))
+    dot = capability_dot_pt(36)
+    assert dot == 11
+    assert height == dot + 2.5 + 36
+    boxes = [artist.offsetbox.get_window_extent(renderer) for artist in dots]
+    for box in boxes:  # 一排圆点贴着 xy，模型图标踩在圆点上面
+        assert box.y0 == pytest.approx(anchor[1])
+        assert box.height / pixels == pytest.approx(dot)
+    icon_bottom = icon.offsetbox.get_window_extent(renderer).y0
+    assert icon_bottom == pytest.approx(anchor[1] + (dot + 2.5) * pixels)
+    centres = [(box.x0 + box.x1) / 2 for box in boxes]
+    assert centres[1] == pytest.approx(anchor[0])  # 中间的圆点正对图标中心
+    assert centres[0] < centres[1] < centres[2]
+
+
+def test_dots_alone_do_not_need_a_model_icon():
+    _, ax = plt.subplots(figsize=(6, 4))
+
+    height = add_capabilities(ax, (0, 0), None, [], icon_pt=36)
+
+    assert len(ax.artists) == len(CAPABILITIES)
+    assert height == capability_dot_pt(36)
+
+
+def test_capabilities_that_are_not_known_are_rejected():
+    _, ax = plt.subplots()
+
+    with pytest.raises(ValueError, match="不认识的能力"):
+        add_capabilities(ax, (0, 0), "qwen", ["kg", "telepathy"], icon_pt=36)
+
+
+def test_standard_columns_put_the_dots_under_each_icon_when_told_what_a_system_can_do():
+    plain = plt.subplots(figsize=(6, 4))[1]
+    dotted = plt.subplots(figsize=(6, 4))[1]
+    for ax in (plain, dotted):
+        standard_axes(ax, ["first", "second"], 0.0, 10.0, range(0, 11, 5))
+    gradient_columns(
+        plain, [3.0, 7.0], ["#4D6BFE"] * 2, 0.0, 10.0, fmt="{:.1f}", icons=["qwen", "qwen"]
+    )
+    gradient_columns(
+        dotted,
+        [3.0, 7.0],
+        ["#4D6BFE"] * 2,
+        0.0,
+        10.0,
+        fmt="{:.1f}",
+        icons=["qwen", "qwen"],
+        capabilities=[[], ["kg", "gnn", "reflection"]],
+    )
+
+    assert len(plain.artists) == 2  # 每根柱顶只有图标
+    assert len(dotted.artists) == 8  # 每根柱顶：图标加三个圆点
+    assert dotted.get_ylim()[1] > plain.get_ylim()[1]  # 柱顶多留出了圆点的高度
+
+
+def test_capabilities_must_match_the_number_of_columns():
+    _, ax = plt.subplots()
+    standard_axes(ax, ["first", "second"], 0.0, 10.0, range(0, 11, 5))
+
+    with pytest.raises(ValueError, match="一一对应"):
+        gradient_columns(
+            ax,
+            [3.0, 7.0],
+            ["#4D6BFE"] * 2,
+            0.0,
+            10.0,
+            fmt="{:.1f}",
+            icons=["qwen", "qwen"],
+            capabilities=[["kg"]],
+        )
+
+
+def test_capability_legend_names_each_capability():
+    fig, ax = plt.subplots()
+    ax.axis("off")
+
+    capability_legend(ax)
+    fig.canvas.draw()
+
+    assert [text.get_text() for text in ax.get_legend().get_texts()] == [
+        "图谱检索",
+        "GNN",
+        "反思校验",
+    ]
+
+
+def test_capability_badges_are_square_images_on_a_transparent_background():
+    for name in (*CAPABILITIES, "empty"):
+        image = load_capability(name)
+        assert image.shape == (512, 512, 4)
+        assert image[..., 3].min() == 0
