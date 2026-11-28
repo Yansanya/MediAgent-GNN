@@ -1,6 +1,6 @@
 # 逐题交叉分析：陈述核对 fact_check
 
-比较 gateway-deepseek / baseline（`20261126-124302-gateway-deepseek-baseline-fact_check`）、gateway-deepseek / kg（`20261127-212903-gateway-deepseek-kg-fact_check`）、local-qwen3-5-9b / baseline（`20261127-173954-local-qwen3-5-9b-baseline-fact_check`）、local-qwen3-5-9b / kg（`20261128-145304-local-qwen3-5-9b-kg-fact_check`） 共有的 1,000 道题。差值都是后者减前者，括号里是 95% 置信区间。
+比较 gateway-deepseek / baseline（`20261126-124302-gateway-deepseek-baseline-fact_check`）、gateway-deepseek / kg（`20261127-212903-gateway-deepseek-kg-fact_check`）、local-qwen3-5-9b / baseline（`20261127-173954-local-qwen3-5-9b-baseline-fact_check`）、local-qwen3-5-9b / kg（`20261128-145304-local-qwen3-5-9b-kg-fact_check`）、local-qwen3-5-9b / kg_gnn（`20261128-205918-local-qwen3-5-9b-kg_gnn-fact_check`） 共有的 1,000 道题。差值都是后者减前者，括号里是 95% 置信区间。
 
 ## 各次运行
 
@@ -10,6 +10,7 @@
 | gateway-deepseek / kg | 93.4% | 8.4%（42） | 4.8%（24） | 0 |
 | local-qwen3-5-9b / baseline | 83.4% | 19.6%（98） | 13.6%（68） | 0 |
 | local-qwen3-5-9b / kg | 82.7% | 20.4%（102） | 14.2%（71） | 0 |
+| local-qwen3-5-9b / kg_gnn | 83.4% | 21.2%（106） | 12.0%（60） | 0 |
 
 ## 两两比较
 
@@ -18,13 +19,17 @@
 | gateway-deepseek / baseline → gateway-deepseek / kg | +1.40%（−0.20% 到 +3.20%） | −2.00%（−3.80% 到 −0.20%） | 95.9% |
 | gateway-deepseek / baseline → local-qwen3-5-9b / baseline | +12.60%（+9.40% 到 +15.80%） | +6.80%（+3.80% 到 +9.80%） | 85.9% |
 | gateway-deepseek / baseline → local-qwen3-5-9b / kg | +13.40%（+9.80% 到 +17.00%） | +7.40%（+4.40% 到 +10.40%） | 84.8% |
+| gateway-deepseek / baseline → local-qwen3-5-9b / kg_gnn | +14.20%（+10.80% 到 +17.60%） | +5.20%（+2.40% 到 +8.00%） | 86.1% |
 | gateway-deepseek / kg → local-qwen3-5-9b / baseline | +11.20%（+8.00% 到 +14.60%） | +8.80%（+5.80% 到 +11.80%） | 85.6% |
 | gateway-deepseek / kg → local-qwen3-5-9b / kg | +12.00%（+8.40% 到 +15.60%） | +9.40%（+6.40% 到 +12.40%） | 84.3% |
+| gateway-deepseek / kg → local-qwen3-5-9b / kg_gnn | +12.80%（+9.40% 到 +16.20%） | +7.20%（+4.40% 到 +10.00%） | 86.0% |
 | local-qwen3-5-9b / baseline → local-qwen3-5-9b / kg | +0.80%（−2.60% 到 +4.20%） | +0.60%（−2.60% 到 +3.80%） | 86.1% |
+| local-qwen3-5-9b / baseline → local-qwen3-5-9b / kg_gnn | +1.60%（−1.60% 到 +4.80%） | −1.60%（−4.60% 到 +1.40%） | 87.4% |
+| local-qwen3-5-9b / kg → local-qwen3-5-9b / kg_gnn | +0.80%（−2.00% 到 +3.60%） | −2.20%（−4.60% 到 +0.20%） | 91.3% |
 
 ## 所有运行合起来看
 
-500 条错误陈述里，被至少一次运行认可 149 条，被全部运行认可 18 条；500 条正确陈述里，被至少一次运行判错 111 条，被全部运行判错 10 条。
+500 条错误陈述里，被至少一次运行认可 161 条，被全部运行认可 18 条；500 条正确陈述里，被至少一次运行判错 115 条，被全部运行判错 9 条。
 
 ## 被所有运行认可的错误陈述
 

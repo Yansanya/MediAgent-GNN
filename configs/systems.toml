@@ -15,9 +15,9 @@ reflection = false
 [systems.kg_gnn]          # ③ ② + GNN 子图编码
 tools = ["kg_search", "kg_disease", "kg_screen", "gnn_rank"]
 reflection = false
-gnn_model = "gat-l2"
+gnn_model = "gat-l2-covered-all"
 
 [systems.kg_gnn_reflect]  # 选做：③ + 反思校验
 tools = ["kg_search", "kg_disease", "kg_screen", "gnn_rank"]
 reflection = true
-gnn_model = "gat-l2"
+gnn_model = "gat-l2-covered-all"

@@ -31,11 +31,9 @@ import numpy as np
 from mediagent_gnn.config import PROJECT_ROOT, ConfigError
 from mediagent_gnn.eval.datasets import EVAL_DIR, load_tasks
 from mediagent_gnn.gnn.bench import (
-    METHODS,
     choose_hidden_edges,
     diagnosis_queries,
     evaluate,
-    fused_order,
     gnn_scores,
     graph_without_symptom_edges,
     hidden_queries,
@@ -45,8 +43,8 @@ from mediagent_gnn.gnn.bench import (
 )
 from mediagent_gnn.gnn.config import GnnConfig, load_ablation
 from mediagent_gnn.gnn.data import CoreGraph
-from mediagent_gnn.gnn.rank import EMBEDDINGS_FILE, GNN_DIR, METRICS_FILE, load_embeddings
-from mediagent_gnn.kg_bench import rank_baseline
+from mediagent_gnn.gnn.rank import EMBEDDINGS_FILE, GNN_DIR, INFERRED, METRICS_FILE, load_embeddings
+from mediagent_gnn.kg_bench import strip_suffix
 from mediagent_gnn.kg_index import KnowledgeGraph
 from mediagent_gnn.report import frac, md_table
 
@@ -221,9 +219,7 @@ def ablation_tables(results: dict, order: list[str]) -> list[str]:
                 result["label"],
                 result["best_epoch"],
                 f"{result['seconds']:.0f}s",
-                slash(*[pair(averaged(result, method, "hit1")) for method in METHODS]),
-                slash(*[pair(averaged(result, method, "hit5")) for method in METHODS]),
-                slash(*[pair(averaged(result, method, "mrr")) for method in METHODS]),
+                *(slash(*[cell(averaged(result, method, metric), metric) for method in SHOWN]) for metric in ("hit1", "hit5", "mrr")),
             ]
         )
     lines = [
@@ -271,40 +267,93 @@ def ablation_tables(results: dict, order: list[str]) -> list[str]:
     return lines
 
 
-def examples(
-    graph: KnowledgeGraph, core: CoreGraph, vectors, written: list, limit: int = 4
-) -> list[str]:
-    """融合和现行打分结果不同的查询，改对和改错的各列几条。"""
-    twins = twin_groups(core)
-    improved, worsened = [], []
-    for queries in written:
-        if queries.name not in ("written-1", "written-2", "split-2"):
-            continue
-        scores = gnn_scores(core, vectors, queries.queries)
-        for row, (disease, symptoms) in enumerate(queries.queries):
-            order = fused_order(graph, core, scores[row], symptoms)
-            wanted = {core.ids[r] for r in twins[core.index[disease]]}
-            fused_rank = next(i for i, d in enumerate(order, 1) if d in wanted)
-            base = rank_baseline(graph, symptoms)
-            base_rank = next((i for i, d in enumerate(base, 1) if d in wanted), len(base) + 1)
-            if fused_rank == 1 and base_rank > 1:
-                improved.append((queries.name, graph, disease, symptoms, base, order))
-            elif base_rank == 1 and fused_rank > 1:
-                worsened.append((queries.name, graph, disease, symptoms, base, order))
+SHOWN = ("baseline", "gnn", "fused", "fused_safe")
+
+
+def cell(value, metric: str) -> str:
+    """指标写成文本：MRR 保留三位小数，其余是百分比。"""
+    if value is None:
+        return "—"
+    return f"{value:.3f}" if metric == "mrr" else frac(value)
+
+
+def pick_hidden_owner(order: list[str], results: dict, best: str) -> str | None:
+    """藏边的版本只有 11 个结构配置训练过。选出来的配置不在其中时，用它们里验证成绩最好的那个。"""
+    if results[best]["hidden"]:
+        return best
+    return next(
+        (name for name in sorted(order, key=lambda n: -results[n]["valid_mrr"]) if results[name]["hidden"]),
+        None,
+    )
+
+
+def shown(rank: dict) -> str:
+    """一次 gnn_rank 的返回写成一行：括号里是对上的症状，没有写症状的是 GNN 推断的候选。"""
+    return "；".join(
+        item["disease"]
+        + ("（" + "、".join(item["matched"]) + "）" if item["matched"] else f"（推断，相近度 {item['gnn_score']}）")
+        for item in rank["candidates"]
+    )
+
+
+def examples(graph, core, deployed: Path, visible, hidden_owner: str | None) -> list[str]:
+    """gnn_rank 实际返回什么：图谱对得上的查询，和图谱缺了一条边（被藏起来的症状）的查询。"""
+    from mediagent_gnn.gnn.rank import GnnRanker
+
+    def position(rank: dict, disease: str) -> str:
+        truth = strip_suffix(graph.name_of(disease))
+        for i, item in enumerate(rank["candidates"], 1):
+            if strip_suffix(item["disease"]) == truth:
+                return f"真实疾病「{graph.name_of(disease)}」排第 {i}"
+        return f"真实疾病「{graph.name_of(disease)}」不在返回里"
+
+    ranker = GnnRanker(deployed)
+    two = next(
+        queries
+        for queries in written_queries(
+            graph, [core.ids[row] for row in core.disease_rows if core.symptoms_of[row]]
+        )
+        if queries.name == "written-2"
+    )
     lines = [
-        "1 个、2 个症状的查询里，融合把真实疾病排到第 1 而现行打分没有的，以及反过来的，各列几条：",
+        "### 图谱对得上的查询",
+        "",
+        "从“照图谱的写法，2 个症状”的 1,000 条里等间隔取 4 条，`limit` 取 3。",
         "",
     ]
-    for title, cases in (("融合改对的", improved), ("融合改错的", worsened)):
-        lines.append(f"**{title}**（共 {len(cases)} 条）")
+    for disease, symptoms in two.queries[::250]:
+        rank = ranker.rank(graph, [graph.name_of(s) for s in symptoms], limit=3)
+        lines.append(
+            f"- 症状：{'、'.join(graph.name_of(s) for s in symptoms)}。"
+            f"返回：{shown(rank)}。{position(rank, disease)}。"
+        )
+    if hidden_owner is None:
+        return lines
+    hidden = choose_hidden_edges(graph, frac=HOLDOUT_FRAC, seed=0)
+    alone = next(queries for queries in hidden_queries(visible, hidden) if queries.name == "hidden-1")
+    held_core = CoreGraph.build(visible)
+    scores = gnn_scores(held_core, embeddings_of(GNN_DIR / f"{hidden_owner}-holdout", held_core), alone.queries)
+    found, missed = [], []
+    for row, (disease, symptoms) in enumerate(alone.queries):
+        rank = int((scores[row] > scores[row][core.index[disease]]).sum()) + 1
+        (found if rank <= INFERRED else missed).append((disease, symptoms))
+    held = GnnRanker(GNN_DIR / f"{hidden_owner}-holdout")
+    lines += [
+        "",
+        f"### 图谱缺了一条边的查询（{hidden_owner} 藏起 10% 症状边的版本）",
+        "",
+        (
+            f"用被藏起来的症状单独提问，共 {len(alone.queries)} 条。GNN 推断的两个候选里有真实疾病的"
+            f"只有 {len(found)} 条，下面最多列 3 条；后面再列 2 条没有的。"
+        ),
+        "",
+    ]
+    for title, cases in (("推断的候选里有真实疾病", found[:3]), ("推断的候选里没有真实疾病", missed[:: max(1, len(missed) // 2)][:2])):
+        lines.append(f"**{title}**")
         lines.append("")
-        for name, graph_, disease, symptoms, base, order in cases[:limit]:
-            lines.append(
-                f"- {WRITTEN_LABELS[name]}：{('、'.join(graph_.name_of(s) for s in symptoms))}。"
-                f"真实疾病「{graph_.name_of(disease)}」。"
-                f"现行打分前 3：{'、'.join(graph_.name_of(d) for d in base[:3])}；"
-                f"融合前 3：{'、'.join(graph_.name_of(d) for d in order[:3])}。"
-            )
+        for disease, symptoms in cases:
+            rank = held.rank(visible, [graph.name_of(s) for s in symptoms], limit=3)
+            lines.append(f"- 症状：{'、'.join(graph.name_of(s) for s in symptoms)}。返回：{shown(rank)}。{position(rank, disease)}。")
         lines.append("")
     return lines
 
@@ -326,17 +375,29 @@ def build_report(results: dict, order: list[str], extra: dict) -> list[str]:
             f"（{chosen['label']}）。"
         ),
     ]
-    for name, label in (("written-1", "1 个症状"), ("written-2", "2 个症状"), ("split-2", "拆开说，2 个症状")):
+    for name, label in (("written-1", "1 个症状"), ("written-2", "2 个症状"), ("written-3", "3 个症状")):
         report = chosen["written"][name]
         lines.append(
             f"- {label}时，真实疾病排第 1 的比例：现行打分 {pair(report['baseline']['hit1'])}，"
-            f"融合 {pair(report['fused']['hit1'])}，保守融合 {pair(report['fused_safe']['hit1'])}；"
-            f"保守融合和现行打分之差 {delta(report['diff'].get('fused_safe-hit1'))} 个百分点。"
+            f"GNN 单独 {pair(report['gnn']['hit1'])}，保守融合 {pair(report['fused_safe']['hit1'])}"
+            f"（和现行打分一样）。"
         )
-    if chosen["hidden"]:
-        report = chosen["hidden"]["hidden-1"]
+    written_order = list(WRITTEN_LABELS)
+    ahead = [
+        name
+        for name in order
+        if average(results[name]["written"], written_order, "gnn", "hit1")
+        > average(results[name]["written"], written_order, "baseline", "hit1")
+    ]
+    lines.append(
+        f"- {len(order)} 个配置里，GNN 单独排序在照图谱的写法、拆开说的 8 种查询上的平均排第 1 "
+        f"高于现行打分的有 {len(ahead)} 个" + (f"（{'、'.join(ahead)}）。" if ahead else "。")
+    )
+    hidden_owner = pick_hidden_owner(order, results, best)
+    if hidden_owner:
+        report = results[hidden_owner]["hidden"]["hidden-1"]
         lines.append(
-            f"- 图谱藏起 10% 的症状边后，用被藏起来的症状单独提问，真实疾病进前 5 的比例："
+            f"- 图谱藏起 10% 的症状边后（{hidden_owner}），用被藏起来的症状单独提问，真实疾病进前 5 的比例："
             f"现行打分 {pair(report['baseline']['hit5'])}，GNN 单独 {pair(report['gnn']['hit5'])}，"
             f"保守融合 {pair(report['fused_safe']['hit5'])}。"
         )
@@ -353,7 +414,7 @@ def build_report(results: dict, order: list[str], extra: dict) -> list[str]:
         (
             "四种排序：现行打分（只在和症状有关联的疾病里排）；GNN 单独（在全部疾病里排）；"
             "融合（现行打分定先后，并列时由 GNN 打破，再接上图谱没对上、GNN 认为相近的疾病）；"
-            "保守的融合（顺序和现行打分完全一样，GNN 只打破剩下的并列、再接上图谱没对上的疾病，"
+            "保守的融合（图谱对上的疾病顺序和现行打分完全一样，GNN 推断的、图谱没对上的疾病接在后面，"
             "gnn_rank 工具用的是这一种）。"
         ),
         "",
@@ -362,8 +423,15 @@ def build_report(results: dict, order: list[str], extra: dict) -> list[str]:
         comparison_table(chosen["written"], WRITTEN_LABELS, list(WRITTEN_LABELS)),
         "",
     ]
-    if chosen["hidden"]:
-        lines += ["### 图谱缺边", "", comparison_table(chosen["hidden"], HIDDEN_LABELS, list(HIDDEN_LABELS)), ""]
+    if hidden_owner:
+        lines += [
+            f"### 图谱缺边（{hidden_owner}）",
+            "",
+            comparison_table(
+                results[hidden_owner]["hidden"], HIDDEN_LABELS, list(HIDDEN_LABELS)
+            ),
+            "",
+        ]
     lines += [
         "### 真实题目",
         "",
@@ -421,7 +489,8 @@ def run_config(entry, context: dict, device: str) -> None:
     metrics = json.loads((directories["split"] / METRICS_FILE).read_text("utf-8"))
     result = evaluate_config(**context, directories=directories)
     result.update(
-        label=entry.config.label(),
+        label=entry.config.label()
+        + ("，训练时都有这些症状的疾病都算对" if entry.train.get("positives") == "covered" else ""),
         best_epoch=metrics["best_epoch"],
         seconds=metrics["seconds"],
         valid_mrr=mean(item["mrr"] for item in metrics["valid"].values()),
@@ -516,14 +585,7 @@ def main() -> int:
             ),
             "reports": metrics["reports"],
         }
-        extra["examples"] = examples(
-            graph,
-            core,
-            embeddings_of(deployed, core),
-            written_queries(
-                graph, [core.ids[row] for row in core.disease_rows if core.symptoms_of[row]]
-            ),
-        )
+        extra["examples"] = examples(graph, core, deployed, visible, pick_hidden_owner(order, results, best))
     lines = build_report(results, order, extra)
     REPORT_FILE.parent.mkdir(parents=True, exist_ok=True)
     REPORT_FILE.write_text("\n".join(lines) + "\n", "utf-8")

@@ -55,7 +55,10 @@ def run(args) -> int:
     dataset_file = EVAL_DIR / f"{args.dataset}.jsonl"
     if not dataset_file.exists():
         raise SystemExit(f"找不到评测集 {dataset_file}，请先运行 scripts/build_eval_sets.py")
-    tasks = sample_tasks(load_tasks(dataset_file), args.limit, args.sample_seed)
+    tasks = load_tasks(dataset_file)
+    if args.only_type:
+        tasks = [task for task in tasks if task.meta.get("question_type") == args.only_type]
+    tasks = sample_tasks(tasks, args.limit, args.sample_seed)
     if not tasks:
         raise SystemExit("评测集是空的")
 
@@ -105,6 +108,9 @@ def run(args) -> int:
         first_registry = agent.registry_factory(tasks[0])
     except NotImplementedError as exc:
         raise SystemExit(f"{exc}，不能运行系统 {args.system}") from None
+    prompt = system_prompt(has_tools=bool(system_config.tools), gnn=ranker is not None)
+    if args.prompt_extra:
+        prompt += "\n" + args.prompt_extra
     settings = RunSettings(
         model=model_config.name,
         system=system_config.name,
@@ -113,7 +119,7 @@ def run(args) -> int:
         task_ids=tuple(task.id for task in tasks),
         max_steps=args.max_steps,
         nudges=args.nudges,
-        system_prompt=system_prompt(has_tools=bool(system_config.tools), gnn=ranker is not None),
+        system_prompt=prompt,
         tools_sha256=tools_digest(first_registry.specs()),
         tool_char_limit=args.tool_char_limit if knowledge_tools else 0,
         gnn_model=f"{args.gnn_model or system_config.gnn_model}:{ranker.digest}" if ranker else "",
@@ -183,6 +189,7 @@ def main() -> int:
     parser.add_argument("--system", help="configs/systems.toml 里的系统名")
     parser.add_argument("--dataset", help="评测集名，如 medqa_mcq、fact_check")
     parser.add_argument("--limit", type=int, help="只跑抽出来的多少道题（冒烟测试用）")
+    parser.add_argument("--only-type", metavar="题型", help="只跑某种题型的选择题，如 诊断")
     parser.add_argument("--sample-seed", type=int, default=0, help="配合 --limit 的抽样种子")
     parser.add_argument("--concurrency", type=int, help="并发数，默认取模型配置里的值")
     parser.add_argument("--max-steps", type=int, default=8, help="每道题最多调用多少次模型")
@@ -205,6 +212,9 @@ def main() -> int:
         type=Path,
         default=REPORT_DIR,
         help="指标写到哪个目录下（消融实验用，免得混进汇总表）",
+    )
+    parser.add_argument(
+        "--prompt-extra", metavar="文字", help="在系统提示词末尾再加一段话（临时的对照实验用，会记进运行设定）"
     )
     parser.add_argument("--runs-dir", type=Path, default=PROJECT_ROOT / "runs")
     args = parser.parse_args()

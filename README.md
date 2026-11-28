@@ -29,19 +29,21 @@ cp .env.example .env   # 然后填入 TONGJI_AGI_API_KEY
 
 ```
 .
-├── configs/                 # 配置：各模型后端（models.toml）、各系统（systems.toml）
+├── configs/                 # 配置：各模型后端（models.toml）、各系统（systems.toml）、GNN 的默认配置与消融组合（gnn.toml）
 ├── data/
 │   ├── raw/                 #   原始数据集，由脚本下载，不入库
 │   ├── processed/eval/      #   评测集，由脚本构建，不入库
 │   ├── processed/kg/        #   清洗后的图谱，由脚本构建，不入库
 │   └── manifest.json        #   原始数据的来源、版本与 sha256，入库
 ├── resources/kg/            #   图谱清洗用到的人工确认清单，入库
-├── models/                  #   本地部署的开源模型和嵌入模型，由脚本下载，不入库
+├── models/                  #   本地部署的开源模型和嵌入模型，由脚本下载，不入库；训练出来的 GNN 模型也在这里（gnn/）
 │   └── manifest.json        #   模型的来源、版本与 sha256，入库
-├── scripts/                 # 可执行脚本：下载、分析、图谱预处理、构建评测集、运行评测
+├── envs/gpu/                #   只在显卡上训练 GNN 时用的环境（torch 的 CUDA 版），有独立的锁文件
+├── scripts/                 # 可执行脚本：下载、分析、图谱预处理、构建评测集、训练 GNN、运行评测
 ├── src/mediagent_gnn/       # Python 包
 │   ├── agent/               #   Agent 循环、工具注册表、提示词、图谱工具
 │   ├── eval/                #   评测集、运行器、指标
+│   ├── gnn/                 #   GNN 子图编码：核心图数据、编码器、训练、评测、运行时的排序
 │   ├── llm/                 #   LLM 后端封装
 │   └── kg.py、medqa.py 等    #   图谱与 MedQA 的数据加载、绘图、报告工具
 ├── tests/                   # 单元测试（不联网）
@@ -178,6 +180,28 @@ uv run python -I scripts/kg_embeddings.py build      # 给每个节点名算一�
 
 三份实测报告在 `reports/data_analysis/`：`kg_retrieval.md`（筛查打分的比较、评测集里的名称能对上多少）、`kg_embeddings.md`（语义层的检验、阈值的来历、过目的结论）、`kg_cleaning.md`（清洗规则）。
 
+## GNN 子图编码
+
+系统③在系统②的基础上多一个工具 `gnn_rank`。它背后的 GNN 把核心图里的每个节点编码成一个向量。核心图是清洗后的图谱里标为 core 的五类关系（症状、拆出的症状片段、常用药品、好评药品、并发症），17,773 个节点、约 12 万条边。
+
+- **怎么编码**：节点名称的 bge 向量（语义层已经算好的那一份）经一层线性映射，加上类型向量，再过若干层图卷积。图卷积可以是 GCN、GraphSAGE（平均、求和、最大）或 GAT，层数和注意力头数可配置。一个节点经过 L 层后的向量，就是它 L 跳邻域汇聚的结果，也就是它那个疾病–症状–药物局部子图的编码；邻域再大，向量的长度也不变，所以不用先排序截断。
+- **怎么训练**：不需要人工标注。对每种疾病，把它自己的几个症状当作一次问诊，用对比学习让真实疾病在全部疾病里排到最前。有症状的疾病按 8:1:1 分训练、验证、测试，名称只差一个字的分在同一份。
+- **图谱固定，向量只算一次**：训练完把所有节点的向量存盘（约 9 MB）。`gnn_rank` 运行时只做查表和乘法，不占显卡，也不需要 torch。
+- **`gnn_rank` 的排序**：图谱明确记载了这些症状的疾病，按 `kg_screen` 的顺序取 `limit` 个；另外给 2 个 GNN 推断出来的、图谱没有明确记载的候选（`matched` 为空），不占 `limit`。
+
+```bash
+uv sync --project envs/gpu                                               # 只在显卡上训练时需要
+uv run --project envs/gpu python -I scripts/train_gnn.py --name gat-l2   # 只用训练集里的疾病训练，报告测试集上的成绩
+uv run --project envs/gpu python -I scripts/train_gnn.py --name gat-l2-all --data all   # 在全部疾病上训练，部署用
+uv run --project envs/gpu python -I scripts/gnn_ablation.py              # 跑消融组合，和现行打分比，写报告
+uv run python -I scripts/gnn_ablation.py --report-only                  # 不训练，只用已有的结果重新写报告
+```
+
+- 默认配置和消融组合都在 `configs/gnn.toml`，每个配置训练一个版本，要改组合只改这一个文件。中断后重跑同一条命令会接着做。
+- 项目根目录的环境里 torch 是 CPU 版，能在 CPU 上训练并且逐位复现，但很慢（一个配置要几十分钟）。显卡环境 `envs/gpu/` 有自己独立的锁文件，装的是 CUDA 12.9 版（约 3.5 GB，从上海交大的 PyTorch 镜像装），日常的 `uv sync` 不会下载它。显卡上浮点累加的顺序不固定，同样的种子两次训练只有很小的差别。
+- 训练出来的模型在 `models/gnn/<名字>/`（不入库）：配置、权重、节点向量、检索成绩。系统③用哪个，写在 `configs/systems.toml` 的 `gnn_model`；运行设定里记着模型文件的哈希，换了模型续跑会报错。
+- GNN 有没有用、怎么判断、消融的结果，见 `reports/experiments/gnn_retrieval.md`。
+
 ## 评测
 
 ### 构建评测集
@@ -219,12 +243,12 @@ uv run python -I scripts/run_eval.py --model gateway-deepseek --system baseline 
 uv run python -I scripts/run_eval.py --compare <运行ID> <运行ID>
 ```
 
-- 模型在 `configs/models.toml` 里配置，系统在 `configs/systems.toml` 里配置。`baseline` 是纯 LLM；`kg` 是 Agent + 图谱检索，用 `kg_search`、`kg_disease`、`kg_screen` 三个工具；`kg_gnn`、`kg_gnn_reflect` 用到的 GNN 工具和反思模块还没有实现。
+- 模型在 `configs/models.toml` 里配置，系统在 `configs/systems.toml` 里配置。`baseline` 是纯 LLM；`kg` 是 Agent + 图谱检索，用 `kg_search`、`kg_disease`、`kg_screen` 三个工具；`kg_gnn` 再加 `gnn_rank`（GNN 子图编码，要先训练出模型）；`kg_gnn_reflect` 用到的反思模块还没有实现。
 - 每次运行写入两处：`runs/<运行ID>/`（设定、每道题的完整轨迹、指标，不入库）和 `reports/experiments/<运行ID>/`（指标与汇总表，入库）。
 - 模型的响应缓存在 `runs/_cache/`。同样的请求第二次起不再发送，所以重跑和续跑不会重复消耗额度。
 - 汇总各次运行的指标：`uv run python -I scripts/collect_results.py`，写入 `reports/experiments/summary.md`。
-- 系统 `kg` 运行时先装载图谱（两秒左右）。每道题累计发给模型的工具返回有上限，默认 1.2 万字符（`--tool-char-limit`），用完之后的返回只记进轨迹、不再发给模型。
-- 工具的说明或参数格式、累计上限都记在运行设定里，续跑时变了会报错。
+- 系统 `kg`、`kg_gnn` 运行时先装载图谱（两秒左右），`kg_gnn` 再装载 GNN 模型。每道题累计发给模型的工具返回有上限，默认 1.2 万字符（`--tool-char-limit`），用完之后的返回只记进轨迹、不再发给模型。
+- 工具的说明或参数格式、累计上限、GNN 模型的哈希都记在运行设定里，续跑时变了会报错。
 
 看一次运行里 Agent 是怎么用工具的（调用率、步数、工具报错），并打印几条轨迹：
 
@@ -263,6 +287,25 @@ uv run python -I scripts/cross_analysis.py <运行ID> <运行ID> [<运行ID> ...
 同一系统换模型时，看哪些题所有模型都答错、哪些错误陈述所有模型都认可；同一模型换系统时，看加了图谱之后哪些题被改对、哪些被改错。
 
 汇总表写入 `reports/experiments/cross_analysis/<数据集>.md`：各次运行的两两比较（都对、只有前者对、只有后者对、都错）、所有运行合起来的表现、重复出现的题前后选择是否一致；陈述核对集还会列出被所有运行认可的错误陈述。逐题明细（题目内容、各次运行的答案与理由）写入 `runs/_analysis/<数据集>.json`，不入库。
+
+### 问答层面的消融
+
+```bash
+scripts/serve_local_model.sh                              # 需要本地模型服务
+uv run python -I scripts/gnn_qa_ablation.py               # GNN 层数 × 聚合方式的 20 个配置分别接入 Agent，跑两个评测集
+uv run python -I scripts/gnn_qa_ablation.py --report-only # 不运行评测，只用已有的结果重新写表
+```
+
+每个配置只是 GNN 的结构不同，提示词和其它工具完全相同，所以要先用 `scripts/gnn_ablation.py` 把它们训练出来。指标放在 `reports/experiments/gnn_qa_ablation/<配置名>/<数据集>/` 下，不混进 `summary.md`；轨迹和响应缓存仍然在 `runs/` 下，和其它运行共用，没调用 `gnn_rank` 的题在各配置下的对话完全相同，不会重复请求。汇总表写入 `reports/experiments/gnn_qa_ablation.md`。
+
+系统③的提示词下，模型几乎不主动调用 `gnn_rank`，所以这 20 个配置的结果基本相同。`scripts/gnn_forced_ablation.py` 是一个补充实验：在提示词末尾加一段话，要求诊断题先调用 `gnn_rank`，在抽出的 200 道诊断题上把各配置跑一遍，和默认提示词的系统③、以及要求先调用 `kg_screen` 的系统②对比：
+
+```bash
+uv run python -I scripts/gnn_forced_ablation.py               # 20 个配置加两个对照
+uv run python -I scripts/gnn_forced_ablation.py --report-only
+```
+
+汇总表写入 `reports/experiments/gnn_forced.md`。
 
 ## 测试
 
