@@ -5,12 +5,13 @@ from __future__ import annotations
 import json
 
 import pytest
-from fakes import mcq_task
+from fakes import mcq_task, write_fake_gnn
 from test_kg_index import graph_with_semantic_layer, tiny_graph
 
-from mediagent_gnn.agent.kg_tools import BUILDERS, make_kg_tools
+from mediagent_gnn.agent.kg_tools import BUILDERS, RANK_SPEC, make_kg_tools
 from mediagent_gnn.agent.prompts import answer_schema
 from mediagent_gnn.agent.tools import SUBMIT_ANSWER, build_registry
+from mediagent_gnn.gnn.rank import GnnRanker
 
 NAMES = ["kg_search", "kg_disease", "kg_screen"]
 
@@ -122,3 +123,26 @@ def test_screen(tools):
     assert "note" in call(tools, "kg_screen", {"symptoms": ["医院感染报告时限"]})
     for bad in ({}, {"symptoms": []}, {"symptoms": [1, 2]}, {"symptoms": None}):
         assert "error" in call(tools, "kg_screen", bad)
+
+
+def test_rank_tool_needs_a_trained_model(tmp_path):
+    write_fake_gnn(tmp_path)
+    ranker = GnnRanker(tmp_path)
+    tools = make_kg_tools(tiny_graph(), ["kg_screen", "gnn_rank"], ranker=ranker)
+    assert [tool.name for tool in tools] == ["kg_screen", "gnn_rank"]
+    rank = tools[1]
+    assert rank.parameters == RANK_SPEC and "GNN" in rank.description and "图谱" in rank.description
+    result = call({rank.name: rank}, "gnn_rank", {"symptoms": ["肚子疼"], "limit": 4})
+    # 对上的按 kg_screen 的顺序；推断的两种不占 limit
+    assert [(item["disease"], item["matched"]) for item in result["candidates"]] == [
+        ("急性阑尾炎", ["腹痛"]),
+        ("慢性阑尾炎", ["腹痛"]),
+        ("阑尾炎", ["腹痛"]),
+        ("肺炎", []),
+        ("贫血", []),
+    ]
+    assert result["n_matched"] == 3 and "不是诊断" in result["note"]
+    alone = call({rank.name: rank}, "gnn_rank", {"symptoms": "肚子疼"})["candidates"]
+    assert len(alone) == 5 and alone[0]["disease"] == "急性阑尾炎"
+    for bad in ({}, {"symptoms": []}, {"symptoms": [1, 2]}, {"symptoms": None}):
+        assert "error" in call({rank.name: rank}, "gnn_rank", bad)

@@ -591,15 +591,13 @@ class KnowledgeGraph:
 
     # ---- 按症状筛查 ----
 
-    def screen(self, symptoms: Sequence[str], *, limit: int = 5) -> dict:
-        """根据一组说法筛查可能的疾病：先把说法对到症状，再按命中的症状给疾病打分。
-
-        分数是命中症状的权重之和，越少见的症状权重越高，间接关联的症状算半个；
-        并列时症状少的疾病排前面（它的症状被覆盖得更全）。
-        """
+    def resolve(
+        self, symptoms: Sequence[str]
+    ) -> tuple[list[dict], list[str], list[list[tuple[str, str]]]]:
+        """把一组说法对到症状。返回 (给 Agent 看的对照, 没对上的说法, 每个说法对上的 (症状ID, 展示名))。"""
         resolved: list[dict] = []
         unmatched: list[str] = []
-        groups: list[list[tuple[str, str]]] = []  # 每个说法对上的症状：(症状ID, 展示名)
+        groups: list[list[tuple[str, str]]] = []
         for text in symptoms:
             found = self.find(text, types=("Symptom",), limit=3)
             if not found:
@@ -610,20 +608,38 @@ class KnowledgeGraph:
                 item["matched_by"] = MATCH_LABELS[found[0].kind]
             resolved.append(item)
             groups.append([(match.entity, match.name) for match in found])
+        return resolved, unmatched, groups
 
+    def weigh(
+        self, groups: Sequence[Sequence[tuple[str, str]]]
+    ) -> tuple[dict[str, float], dict[str, list[str]]]:
+        """按现行打分给疾病打分，分数大于 0 的疾病才有。返回每个疾病的 (分数, 命中的症状名)。
+
+        分数是命中症状的权重之和，越少见的症状权重越高，间接关联的症状算半个。
+        """
         scores: dict[str, float] = defaultdict(float)
         hits: dict[str, list[str]] = defaultdict(list)
         for group in groups:
-            # 一个说法对上几个同义症状时（「没劲」对上乏力、无力、疲乏），按其中权重最高的算一次
             touched: set[str] = set()
             for symptom, _ in group:
                 touched |= self.diseases_of.get(symptom, set())
                 touched |= self.diseases_of_part.get(symptom, set())
             for disease in touched:
+                # 一个说法对上几个同义症状时（「没劲」对上乏力、无力、疲乏），按其中权重最高的算一次
                 best = max(self._weight(group, disease))
                 if best[0] > 0:
                     scores[disease] += best[0]
                     hits[disease].append(best[1])
+        return scores, hits
+
+    def screen(self, symptoms: Sequence[str], *, limit: int = 5) -> dict:
+        """根据一组说法筛查可能的疾病：先把说法对到症状，再按命中的症状给疾病打分。
+
+        分数是命中症状的权重之和，越少见的症状权重越高，间接关联的症状算半个；
+        并列时症状少的疾病排前面（它的症状被覆盖得更全）。
+        """
+        resolved, unmatched, groups = self.resolve(symptoms)
+        scores, hits = self.weigh(groups)
         ranked = sorted(scores, key=lambda d: (-scores[d], self.symptom_count.get(d, 0), d))
         result: dict = {"symptoms": resolved}
         if unmatched:

@@ -25,10 +25,21 @@ TOOL_GUIDANCE = (
     "- 没查到时可以换个说法再试一次。标着「语义相近」的结果名称不同，要自己判断是不是同一个东西。"
 )
 
+# 系统③比系统②多一个工具 gnn_rank，提示词也多这一段。系统②的提示词一个字不改，两次运行才比得了。
+GNN_GUIDANCE = (
+    "- 题目描述病人的症状、要判断可能是什么病时，调用 gnn_rank。它的结果分两段：前面是图谱明确记载了"
+    "这些症状的疾病，顺序和 kg_screen 一样；后面 matched 为空的，是 GNN 按图谱结构推断出来的、图谱"
+    "没有明确记载的候选，要结合题目里的其它信息判断。用了 gnn_rank 就不必再调 kg_screen。"
+)
 
-def system_prompt(has_tools: bool) -> str:
-    """系统提示词。有知识类工具时（系统②③）多一段使用图谱的说明，其余各系统完全相同。"""
-    guidance = TOOL_GUIDANCE if has_tools else "请依据你自己的医学知识作答。"
+
+def system_prompt(has_tools: bool, *, gnn: bool = False) -> str:
+    """系统提示词。有知识类工具时（系统②③）多一段使用图谱的说明，带 gnn_rank 时（系统③）再多一段；
+    其余各系统完全相同。"""
+    if not has_tools:
+        guidance = "请依据你自己的医学知识作答。"
+    else:
+        guidance = TOOL_GUIDANCE + (f"\n{GNN_GUIDANCE}" if gnn else "")
     return f"{ROLE}\n{guidance}\n先完成推理，再调用 submit_answer 提交最终答案，并把简要推理写进 reasoning 参数。"
 
 

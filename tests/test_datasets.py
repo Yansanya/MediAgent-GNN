@@ -6,7 +6,13 @@ import pytest
 from fakes import fact_task, mcq_task
 
 from mediagent_gnn import medqa as mq
-from mediagent_gnn.agent.prompts import answer_error, answer_schema, system_prompt, user_message
+from mediagent_gnn.agent.prompts import (
+    GNN_GUIDANCE,
+    answer_error,
+    answer_schema,
+    system_prompt,
+    user_message,
+)
 from mediagent_gnn.agent.tools import SUBMIT_ANSWER, build_registry
 from mediagent_gnn.eval.datasets import load_tasks, sample_tasks, write_tasks
 
@@ -63,6 +69,10 @@ def test_system_prompt_only_differs_by_whether_tools_exist():
     assert with_tools.startswith(without.split("\n")[0])
     assert "图谱里没有的内容不代表错误" in with_tools
     assert "kg_search" in with_tools and "kg_disease" in with_tools
+    # 系统③多一段 gnn_rank 的说明，系统②的提示词不变
+    with_gnn = system_prompt(has_tools=True, gnn=True)
+    assert "gnn_rank" in with_gnn and "gnn_rank" not in with_tools
+    assert with_gnn.replace("\n" + GNN_GUIDANCE, "") == with_tools
 
 
 def test_user_message_by_task_type():

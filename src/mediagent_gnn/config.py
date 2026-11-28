@@ -58,11 +58,12 @@ class ModelConfig:
 
 @dataclass(frozen=True)
 class SystemConfig:
-    """一个系统：给 Agent 哪些知识类工具，是否开启反思校验。"""
+    """一个系统：给 Agent 哪些知识类工具，是否开启反思校验，gnn_rank 用哪个 GNN 模型。"""
 
     name: str
     tools: tuple[str, ...]
     reflection: bool
+    gnn_model: str = ""  # models/gnn/ 下的目录名，只有用到 gnn_rank 的系统需要
 
 
 def _read_toml(path: Path) -> dict:
@@ -92,9 +93,16 @@ def load_models(path: Path = CONFIG_DIR / "models.toml") -> dict[str, ModelConfi
 def load_systems(path: Path = CONFIG_DIR / "systems.toml") -> dict[str, SystemConfig]:
     """读取各系统的定义。"""
     systems = _read_toml(path).get("systems", {})
+    allowed = {f.name for f in dataclasses.fields(SystemConfig)}
+    for name, raw in systems.items():
+        if unknown := set(raw) - allowed:
+            raise ConfigError(f"系统配置 {name} 有不认识的字段：{sorted(unknown)}")
     return {
         name: SystemConfig(
-            name=name, tools=tuple(raw.get("tools", [])), reflection=raw.get("reflection", False)
+            name=name,
+            tools=tuple(raw.get("tools", [])),
+            reflection=raw.get("reflection", False),
+            gnn_model=raw.get("gnn_model", ""),
         )
         for name, raw in systems.items()
     }

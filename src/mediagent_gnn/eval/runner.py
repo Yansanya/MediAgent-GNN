@@ -37,6 +37,7 @@ class RunSettings:
     system_prompt: str
     tools_sha256: str = ""  # 工具定义（名称、说明、参数格式）的哈希；工具变了对不上
     tool_char_limit: int = 0  # 每道题累计发给模型的工具返回最多多少字符
+    gnn_model: str = ""  # gnn_rank 用的 GNN 模型名和模型文件的哈希；换了模型对不上
 
 
 def new_run_id(settings: RunSettings) -> str:

@@ -1,0 +1,31 @@
+[project]
+name = "mediagent-gnn-gpu"
+version = "0.1.0"
+description = "只在显卡上训练 GNN 时用的环境：torch 的 CUDA 版。日常使用（评测、gnn_rank）用项目根目录的环境。"
+requires-python = ">=3.12"
+dependencies = [
+    "mediagent-gnn",
+    "torch>=2.9,<3",
+    "torch-geometric>=2.6",
+]
+
+[tool.uv.sources]
+mediagent-gnn = { path = "../..", editable = true }
+torch = { index = "pytorch-cuda" }
+
+[tool.uv]
+# 和项目根目录共用缓存目录
+cache-dir = "../../.uv-cache"
+
+# 其余的包走国内 PyPI 镜像（中科大）
+[[tool.uv.index]]
+name = "ustc"
+url = "https://mirrors.ustc.edu.cn/pypi/simple/"
+default = true
+
+# torch 用 CUDA 12.9 版（这块显卡的驱动支持到 12.9），从上海交大的 PyTorch 镜像装。
+# 这个索引只给 torch 用。
+[[tool.uv.index]]
+name = "pytorch-cuda"
+url = "https://mirror.sjtu.edu.cn/pytorch-wheels/cu129"
+explicit = true

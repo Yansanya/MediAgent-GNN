@@ -32,6 +32,7 @@ from mediagent_gnn.eval.runner import (
     read_jsonl,
     run_evaluation,
 )
+from mediagent_gnn.gnn.rank import GnnRanker
 from mediagent_gnn.kg_index import KnowledgeGraph
 from mediagent_gnn.llm.client import LLMClient
 
@@ -65,10 +66,28 @@ def run(args) -> int:
     )
     try:
         knowledge_tools = []
+        ranker = None
         if system_config.tools:
             # 图谱只读，装载一次，所有题共用
             graph = KnowledgeGraph.load()
-            knowledge_tools = make_kg_tools(graph, system_config.tools)
+            if "gnn_rank" in system_config.tools:
+                # GNN 模型也是只读的：训练好的节点向量，装载一次
+                name = args.gnn_model or system_config.gnn_model
+                if not name:
+                    raise SystemExit(
+                        f"系统 {args.system} 用到了 gnn_rank，但没有指定用哪个 GNN 模型："
+                        "请在 configs/systems.toml 里给这个系统写 gnn_model，或者用 --gnn-model"
+                    )
+                try:
+                    ranker = GnnRanker.load(name)
+                except FileNotFoundError as exc:
+                    raise SystemExit(f"{exc}，不能运行系统 {args.system}") from None
+                print(
+                    f"GNN 模型 {name}：{ranker.config.get('label', '')}；"
+                    f"{len(ranker.disease_rows):,} 种疾病有向量",
+                    flush=True,
+                )
+            knowledge_tools = make_kg_tools(graph, system_config.tools, ranker=ranker)
             semantic = (
                 "已启用"
                 if graph.has_semantic
@@ -94,9 +113,10 @@ def run(args) -> int:
         task_ids=tuple(task.id for task in tasks),
         max_steps=args.max_steps,
         nudges=args.nudges,
-        system_prompt=system_prompt(has_tools=bool(system_config.tools)),
+        system_prompt=system_prompt(has_tools=bool(system_config.tools), gnn=ranker is not None),
         tools_sha256=tools_digest(first_registry.specs()),
         tool_char_limit=args.tool_char_limit if knowledge_tools else 0,
+        gnn_model=f"{args.gnn_model or system_config.gnn_model}:{ranker.digest}" if ranker else "",
     )
     run_id = args.resume or new_run_id(settings)
     print(
@@ -110,7 +130,7 @@ def run(args) -> int:
         settings,
         concurrency=concurrency,
         run_dir=args.runs_dir / run_id,
-        report_dir=REPORT_DIR / run_id,
+        report_dir=args.report_dir / run_id,
         resume=bool(args.resume),
     )
     print(
@@ -176,6 +196,15 @@ def main() -> int:
     )
     parser.add_argument(
         "--compare", nargs=2, metavar=("运行ID", "运行ID"), help="比较两次运行的准确率差"
+    )
+    parser.add_argument(
+        "--gnn-model", metavar="名字", help="换一个 GNN 模型来跑（models/gnn/ 下的目录名），默认取系统配置"
+    )
+    parser.add_argument(
+        "--report-dir",
+        type=Path,
+        default=REPORT_DIR,
+        help="指标写到哪个目录下（消融实验用，免得混进汇总表）",
     )
     parser.add_argument("--runs-dir", type=Path, default=PROJECT_ROOT / "runs")
     args = parser.parse_args()

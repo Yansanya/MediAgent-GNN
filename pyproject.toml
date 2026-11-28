@@ -20,10 +20,16 @@ dev = [
     "pytest>=9.2.0",
     "ruff>=0.6",
 ]
+# 只有训练 GNN 时用到。训练完的节点向量存盘，评测时 gnn_rank 只用 numpy，不导入 torch。
+gnn = [
+    "torch>=2.6,<3",
+    "torch-geometric>=2.6",
+]
 
 [tool.uv]
 # 缓存放项目目录内（与 .venv 同在数据盘）：系统盘空间紧张，且同盘才能用硬链接节省空间
 cache-dir = ".uv-cache"
+default-groups = ["dev", "gnn"]
 
 # 使用国内 PyPI 镜像（中科大，清华备用）；本机直连官方源很慢
 [[tool.uv.index]]
@@ -31,6 +37,16 @@ name = "ustc"
 url = "https://mirrors.ustc.edu.cn/pypi/simple/"
 default = true
 mirrors = ["https://pypi.tuna.tsinghua.edu.cn/simple"]
+
+# torch 用 CPU 版（约 200 MB；显卡是共用的，留给本地模型服务用），从上海交大的 PyTorch 镜像装。
+# 这个索引只给 torch 用，别的包仍然走中科大。
+[[tool.uv.index]]
+name = "pytorch-cpu"
+url = "https://mirror.sjtu.edu.cn/pytorch-wheels/cpu"
+explicit = true
+
+[tool.uv.sources]
+torch = { index = "pytorch-cpu" }
 
 [build-system]
 requires = ["hatchling"]
@@ -48,6 +64,8 @@ target-version = "py311"
 # 检查后端的脚本要把任何一步的失败都报告出来，而不是直接崩溃。
 "src/mediagent_gnn/agent/core.py" = ["BLE001"]
 "scripts/check_backend.py" = ["BLE001"]
+# 消融脚本里一个配置失败只记下来、继续跑其它的，最后统一报告。
+"scripts/gnn_ablation.py" = ["BLE001"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

@@ -1,7 +1,8 @@
-# 各系统：给 Agent 哪些知识类工具、是否开启反思校验。
+# 各系统：给 Agent 哪些知识类工具、是否开启反思校验、gnn_rank 用哪个 GNN 模型。
 # submit_answer 不用写，所有系统自动带上。
-# 图谱工具在 agent/kg_tools.py 里实现：kg_search 查名称、kg_disease 查疾病、kg_screen 按症状筛查。
-# GNN 工具 gnn_rank 和反思校验还没有实现，配了它们的系统现在跑不了。
+# 图谱工具在 agent/kg_tools.py 里实现：kg_search 查名称、kg_disease 查疾病、kg_screen 按症状筛查、
+# gnn_rank 按症状排候选疾病（GNN 子图编码）。反思校验还没有实现，配了它的系统现在跑不了。
+# gnn_model 是 models/gnn/ 下的目录名，由 scripts/train_gnn.py 训练出来。
 
 [systems.baseline]        # ① 纯 LLM
 tools = []
@@ -14,7 +15,9 @@ reflection = false
 [systems.kg_gnn]          # ③ ② + GNN 子图编码
 tools = ["kg_search", "kg_disease", "kg_screen", "gnn_rank"]
 reflection = false
+gnn_model = "gat-l2"
 
 [systems.kg_gnn_reflect]  # 选做：③ + 反思校验
 tools = ["kg_search", "kg_disease", "kg_screen", "gnn_rank"]
 reflection = true
+gnn_model = "gat-l2"

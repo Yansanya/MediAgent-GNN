@@ -74,6 +74,23 @@ SCREEN_DESCRIPTION = (
     "根据一组症状筛查可能的疾病，按命中的症状排序。症状可以直接用病人的话。"
     "候选只是图谱里的匹配结果，不是诊断。"
 )
+RANK_SPEC = {
+    "type": "object",
+    "properties": {
+        "symptoms": {
+            "type": "array",
+            "items": {"type": "string"},
+            "description": "病人的症状说法，口语也可以",
+        },
+        "limit": {"type": "integer", "description": f"最多返回几个候选疾病，默认 {DEFAULT_LIMIT}"},
+    },
+    "required": ["symptoms"],
+}
+RANK_DESCRIPTION = (
+    "根据一组症状给候选疾病排序。前面是图谱明确记载了这些症状的疾病，顺序和 kg_screen 一样；"
+    "后面是 GNN（图神经网络）按图谱结构推断出来的、图谱没有明确记载的候选，matched 为空。"
+    "症状可以直接用病人的话。候选只是筛查结果，不是诊断。"
+)
 
 
 def _text(value: Any) -> str:
@@ -92,6 +109,13 @@ def _types(value: Any) -> tuple[str, ...]:
         if wanted:
             return wanted
     return SEARCH_TYPES
+
+
+def _symptoms(arguments: dict) -> list[str]:
+    """symptoms 参数：字符串数组；只传了一个字符串时当作只有一个说法。"""
+    value = arguments.get("symptoms")
+    items = [_text(item) for item in (value if isinstance(value, list) else [value])]
+    return [item for item in items if item]
 
 
 def _search(graph: KnowledgeGraph):
@@ -128,12 +152,20 @@ def _disease(graph: KnowledgeGraph):
 
 def _screen(graph: KnowledgeGraph):
     def handler(arguments: dict) -> dict:
-        value = arguments.get("symptoms")
-        symptoms = [_text(item) for item in (value if isinstance(value, list) else [value])]
-        symptoms = [item for item in symptoms if item]
+        symptoms = _symptoms(arguments)
         if not symptoms:
             return {"error": "请给出一组症状说法（symptoms 参数，字符串数组）"}
         return graph.screen(symptoms, limit=_limit(arguments.get("limit")))
+
+    return handler
+
+
+def _rank(graph: KnowledgeGraph, ranker):
+    def handler(arguments: dict) -> dict:
+        symptoms = _symptoms(arguments)
+        if not symptoms:
+            return {"error": "请给出一组症状说法（symptoms 参数，字符串数组）"}
+        return ranker.rank(graph, symptoms, limit=_limit(arguments.get("limit")))
 
     return handler
 
@@ -145,13 +177,24 @@ BUILDERS = {
     ),
     "kg_screen": lambda graph: Tool("kg_screen", SCREEN_DESCRIPTION, SCREEN_SPEC, _screen(graph)),
 }
+RANK_TOOL = "gnn_rank"
 
 
-def make_kg_tools(graph: KnowledgeGraph, names: Sequence[str]) -> list[Tool]:
-    """按配置里的工具名造出绑定了图谱的工具，顺序和配置一致。没有实现的工具名在这里报错。"""
+def make_kg_tools(
+    graph: KnowledgeGraph, names: Sequence[str], *, ranker=None
+) -> list[Tool]:
+    """按配置里的工具名造出绑定了图谱的工具，顺序和配置一致。没有实现的工具名在这里报错。
+
+    gnn_rank 要有一个训练好的 GNN 排序器（gnn.rank.GnnRanker）；没有给它时报"还没有实现"。
+    """
     tools = []
     for name in names:
-        if (builder := BUILDERS.get(name)) is None:
+        if name == RANK_TOOL:
+            if ranker is None:
+                raise NotImplementedError(f"工具 {name} 还没有实现：没有训练好的 GNN 模型")
+            tools.append(Tool(RANK_TOOL, RANK_DESCRIPTION, RANK_SPEC, _rank(graph, ranker)))
+        elif (builder := BUILDERS.get(name)) is None:
             raise NotImplementedError(f"工具 {name} 还没有实现")
-        tools.append(builder(graph))
+        else:
+            tools.append(builder(graph))
     return tools

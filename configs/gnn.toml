@@ -1,0 +1,173 @@
+# GNN 的默认配置和消融组合。改这一个文件就能增减消融配置。
+
+[model]
+# 聚合方式：gcn（度归一化的平均）| sage（GraphSAGE：平均 / 求和 / 最大）| gat（多头注意力）
+conv = "gat"
+layers = 2
+hidden = 256
+heads = 4 # 只对 gat 有效；hidden 要能被它整除
+aggr = "mean" # 只对 sage 有效：mean | sum | max
+features = "text" # text：名称向量；id：可学习的编号向量；both：两者相加
+out = 128
+temperature = 0.1
+aux_department = 0.0 # 科室分类辅助目标的权重；0 表示不用
+
+[train]
+epochs = 1000
+lr = 0.001
+weight_decay = 0.0
+seed = 0
+patience = 150 # 验证集上的 MRR 多少轮没有提升就停
+threads = 16 # 在 CPU 上训练时用几个核
+steps_per_epoch = 4 # 每一轮把训练用的疾病打乱分成几批，每批走一步
+eval_every = 5 # 每隔多少轮在验证集上算一次成绩
+positives = "own" # 哪些疾病算正确答案：own 只有真实疾病；covered 都有这些症状的疾病
+
+# 消融组合：每一项在 [model] 的基础上改写列出的字段。
+# holdout = true 的另外训练一个藏起 10% 症状边的版本，用在"图谱缺边"的测法上（10 个配置做）。
+# 前面 20 项是层数 × 聚合方式，问答层面的消融也跑这 20 个；后面几项只报检索指标。
+# [ablation.train] 是对训练配置的改写，用来比较训练目标。
+
+[[ablation]]
+name = "gcn-l1"
+conv = "gcn"
+layers = 1
+holdout = true
+
+[[ablation]]
+name = "gcn-l2"
+conv = "gcn"
+layers = 2
+holdout = true
+
+[[ablation]]
+name = "gcn-l3"
+conv = "gcn"
+layers = 3
+holdout = true
+
+[[ablation]]
+name = "gcn-l4"
+conv = "gcn"
+layers = 4
+holdout = true
+
+[[ablation]]
+name = "sage-mean-l1"
+conv = "sage"
+aggr = "mean"
+layers = 1
+
+[[ablation]]
+name = "sage-mean-l2"
+conv = "sage"
+aggr = "mean"
+layers = 2
+holdout = true
+
+[[ablation]]
+name = "sage-mean-l3"
+conv = "sage"
+aggr = "mean"
+layers = 3
+
+[[ablation]]
+name = "sage-mean-l4"
+conv = "sage"
+aggr = "mean"
+layers = 4
+
+[[ablation]]
+name = "sage-sum-l1"
+conv = "sage"
+aggr = "sum"
+layers = 1
+
+[[ablation]]
+name = "sage-sum-l2"
+conv = "sage"
+aggr = "sum"
+layers = 2
+holdout = true
+
+[[ablation]]
+name = "sage-sum-l3"
+conv = "sage"
+aggr = "sum"
+layers = 3
+
+[[ablation]]
+name = "sage-sum-l4"
+conv = "sage"
+aggr = "sum"
+layers = 4
+
+[[ablation]]
+name = "sage-max-l1"
+conv = "sage"
+aggr = "max"
+layers = 1
+
+[[ablation]]
+name = "sage-max-l2"
+conv = "sage"
+aggr = "max"
+layers = 2
+holdout = true
+
+[[ablation]]
+name = "sage-max-l3"
+conv = "sage"
+aggr = "max"
+layers = 3
+
+[[ablation]]
+name = "sage-max-l4"
+conv = "sage"
+aggr = "max"
+layers = 4
+
+[[ablation]]
+name = "gat-l1"
+layers = 1
+holdout = true
+
+[[ablation]]
+name = "gat-l2"
+holdout = true
+
+[[ablation]]
+name = "gat-l3"
+layers = 3
+holdout = true
+
+[[ablation]]
+name = "gat-l4"
+layers = 4
+holdout = true
+
+[[ablation]]
+name = "gat-l2-heads1"
+heads = 1
+
+[[ablation]]
+name = "gat-l2-heads8"
+heads = 8
+
+[[ablation]]
+name = "gat-l2-id"
+features = "id"
+
+[[ablation]]
+name = "gat-l2-both"
+features = "both"
+
+[[ablation]]
+name = "gat-l2-aux"
+aux_department = 0.3
+
+[[ablation]]
+name = "gat-l2-covered"
+
+[ablation.train]
+positives = "covered"

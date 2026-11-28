@@ -79,6 +79,33 @@ def fact_task(verdict: str = "正确", task_id: str = "fact_check/train/00000/A"
     )
 
 
+def write_fake_gnn(directory) -> None:
+    """在目录里放一个假的 GNN 模型：几种疾病和一个症状的三维向量，够 gnn_rank 用。
+    「腹痛」和「急性阑尾炎」方向相同；图谱没对上的疾病里，「肺炎」和「贫血」与它比较相近，
+    所以 gnn_rank 推断的两个候选是这两种。"""
+    import numpy as np
+
+    from mediagent_gnn.gnn.rank import save_embeddings
+
+    vectors = {
+        "Disease:急性阑尾炎": [1.0, 0.0, 0.0],
+        "Disease:慢性阑尾炎": [0.6, 0.8, 0.0],
+        "Disease:阑尾炎": [0.0, 1.0, 0.0],
+        "Disease:肺炎": [0.8, 0.0, 0.6],
+        "Symptom:腹痛": [1.0, 0.0, 0.0],
+    }
+    vectors["Disease:贫血"] = [0.6, 0.0, 0.8]
+    ids = sorted(vectors)
+    directory.mkdir(parents=True, exist_ok=True)
+    save_embeddings(
+        directory / "embeddings.npz",
+        ids,
+        np.array([vectors[entity] for entity in ids], dtype=np.float32),
+        {"format": 1},
+    )
+    (directory / "config.json").write_text(json.dumps({"name": "fake", "label": "假模型"}), "utf-8")
+
+
 def echo_tool():
     from mediagent_gnn.agent.tools import Tool
 
