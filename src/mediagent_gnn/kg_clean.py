@@ -67,12 +67,14 @@ OUTCOME_NAMES = {
     "dropped:noise_entity": "剔除：噪声症状",
     "dropped:self_loop": "剔除：自环",
     "dropped:drug_fragment": "剔除：药品碎片",
+    "dropped:test_entry": "剔除：测试条目",
     "not_used:food": "未采用：食物",
     "not_used:producer_drug": "未采用：在售药品",
     "not_used:department_hierarchy": "未采用：科室上下级",
 }
 
 _CJK = re.compile(r"[\u4e00-\u9fff]")
+TEST_ENTRY_SUFFIX = "-测试"  # 源网站的测试条目在名称后面带着这几个字
 
 
 @dataclass(frozen=True)
@@ -241,6 +243,7 @@ class _Cleaning:
         self.list_items: Counter = Counter()  # 关系 -> medical.json 列表里的条数
         self.raw_names: Counter = Counter()  # (类型, 原始名) -> 次数
         self.empty_records: list[str] = []
+        self.test_entries: list[str] = []  # 名称以「-测试」结尾，是源网站的测试数据
         self.self_looped: set[str] = set()  # 作为自环被丢弃的症状名（规范化后）
         self.part_targets: dict[str, list[str]] = {}  # 复合症状ID -> 片段对应的症状ID
 
@@ -264,6 +267,9 @@ class _Cleaning:
     def _link(self, disease: dict) -> None:
         """把一条疾病记录的各个列表连成边，同时记下每一项的去向。"""
         head_key = normalize_name(disease["name"])
+        if head_key.endswith(TEST_ENTRY_SUFFIX):
+            self._drop_test_entry(disease, head_key)
+            return
         disease_id = entity_id("Disease", disease["name"])
         for spelling in disease["spellings"]:  # 重名的几条记录，各种写法都登记
             self.registry.add("Disease", spelling)
@@ -294,6 +300,14 @@ class _Cleaning:
             # 简介为空、又没有任何关系：爬到的是一个空页面
             del self.registry.spellings[disease_id]
             self.empty_records.append(disease["name"])
+
+    def _drop_test_entry(self, disease: dict, head_key: str) -> None:
+        """源网站的测试条目（「乳腺结节-测试」）：整条不进图，它的关系逐条记为剔除。"""
+        self.test_entries.append(disease["name"])
+        for field, (relation, tail_type) in FIELD_RELATIONS.items():
+            for raw_tail in disease.get(field) or []:
+                self.list_items[relation] += 1
+                self.fate[(relation, head_key, normalize_name(raw_tail))] = "dropped:test_entry"
 
     def _place(
         self, field: str, relation: str, tail_type: str, raw_tail: str, head_key: str
@@ -418,6 +432,7 @@ class _Cleaning:
             "diseases": {
                 "merged_away": self.merged_away,
                 "empty_records": self.empty_records,
+                "test_entries": self.test_entries,
                 "with_symptom": len(with_symptom),
                 "with_3_symptoms": sum(n >= 3 for n in symptom_count.values()),
                 "with_drug": len(with_drug),

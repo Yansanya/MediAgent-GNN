@@ -24,9 +24,9 @@ from mediagent_gnn.files import file_sha256, write_jsonl
 from mediagent_gnn.kg import load_medical, load_relations
 from mediagent_gnn.kg_clean import CURATION_FILE, RELATIONS, clean, load_curation
 from mediagent_gnn.kg_clean_report import report_markdown
+from mediagent_gnn.kg_index import KG_DIR
 
 RAW_DIR = PROJECT_ROOT / "data" / "raw" / "openkg_diseasekg"
-OUT_DIR = PROJECT_ROOT / "data" / "processed" / "kg"
 REPORT_FILE = PROJECT_ROOT / "reports" / "data_analysis" / "kg_cleaning.md"
 INPUT_FILES = ("medical.json", "relations.json", "entities.json")
 
@@ -65,7 +65,7 @@ def main() -> int:
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )
     parser.add_argument("--raw-dir", type=Path, default=RAW_DIR)
-    parser.add_argument("--out-dir", type=Path, default=OUT_DIR)
+    parser.add_argument("--out-dir", type=Path, default=KG_DIR)
     parser.add_argument("--report", type=Path, default=REPORT_FILE)
     args = parser.parse_args()
 

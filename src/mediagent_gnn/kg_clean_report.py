@@ -118,7 +118,8 @@ def _before_after(s: dict) -> list[str]:
     reasons = {
         "Disease": (
             f"合并重名 {s['diseases']['merged_away']} 组，"
-            f"剔除空记录 {len(s['diseases']['empty_records'])} 条"
+            f"剔除空记录 {len(s['diseases']['empty_records'])} 条，"
+            f"测试条目 {len(s['diseases'].get('test_entries', []))} 条"
         ),
         "Symptom": (
             f"剔除噪声症状 {_n(len(dropped.get('Symptom', {})))} 个；"
@@ -271,6 +272,15 @@ def _rules(s: dict) -> list[str]:
                     (
                         f"{len(s['diseases']['empty_records'])} 条："
                         + "、".join(f"「{name}」" for name in s["diseases"]["empty_records"])
+                    ),
+                ],
+                [
+                    "D5",
+                    "测试条目：名称后面带着「-测试」，是源网站的测试数据",
+                    "删除",
+                    (
+                        f"{len(s['diseases'].get('test_entries', []))} 条："
+                        + "、".join(f"「{name}」" for name in s["diseases"].get("test_entries", []))
                     ),
                 ],
             ],

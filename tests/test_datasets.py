@@ -61,7 +61,8 @@ def test_system_prompt_only_differs_by_whether_tools_exist():
     assert "工具" not in without
     assert "submit_answer" in without
     assert with_tools.startswith(without.split("\n")[0])
-    assert "工具返回的内容是可靠的知识来源" in with_tools
+    assert "图谱里没有的内容不代表错误" in with_tools
+    assert "kg_search" in with_tools and "kg_disease" in with_tools
 
 
 def test_user_message_by_task_type():

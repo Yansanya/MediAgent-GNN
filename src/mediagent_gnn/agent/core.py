@@ -16,6 +16,8 @@ from mediagent_gnn.task import Task
 
 FORCED_SUBMIT = {"type": "function", "function": {"name": SUBMIT_ANSWER}}
 NUDGE = "请调用 submit_answer 提交最终答案。"
+WITHHELD_NOTE = "这道题查到的内容已经够多了，这次调用没有返回内容。请依据已有信息作答。"
+SKIPPED_NOTE = "答案需要先修正，这次调用没有执行。"
 USAGE_KEYS = ("prompt_tokens", "completion_tokens", "reasoning_tokens", "cached_prompt_tokens")
 
 SUBMITTED, REJECTED, CONTINUE = "submitted", "rejected", "continue"
@@ -25,6 +27,7 @@ SUBMITTED, REJECTED, CONTINUE = "submitted", "rejected", "continue"
 class AgentConfig:
     max_steps: int = 8  # 每道题最多调用多少次模型
     nudges: int = 1  # 模型没有调用任何工具时，最多提醒几次
+    tool_char_limit: int = 12_000  # 每道题累计发给模型的工具返回最多多少字符，0 表示不限制
 
 
 class Agent:
@@ -63,7 +66,12 @@ class Agent:
             "unsubmitted": False,
             "error": None,
             "reflection": None,
+            "tool_chars": 0,  # 实际发给模型的工具返回一共多少字符
+            "tool_results_withheld": 0,  # 因为超过上限没有发给模型的返回有几个
         }
+        budget = {
+            "left": self.config.tool_char_limit
+        }  # Agent 被多个线程共用，每道题的余额不能存在 self 上
         started = time.monotonic()
         nudges_left = self.config.nudges
         force_submit = False
@@ -87,7 +95,7 @@ class Agent:
                     continue
                 messages.append(reply.assistant_message())
                 status = self._handle_calls(
-                    task, registry, reply.tool_calls, record, trajectory, messages
+                    task, registry, reply.tool_calls, record, trajectory, messages, budget
                 )
                 if status == SUBMITTED:
                     break
@@ -121,9 +129,14 @@ class Agent:
         record: dict,
         trajectory: dict,
         messages: list[dict],
+        budget: dict,
     ) -> str:
-        """执行这一步里的各个工具调用，把观察结果追加到消息列表。"""
-        for call in calls:
+        """执行这一步里的各个工具调用，把观察结果追加到消息列表。
+
+        budget["left"] 是这道题还能发给模型多少字符的工具返回。用完之后的返回不再发给模型，
+        但照样完整地记进轨迹。
+        """
+        for index, call in enumerate(calls):
             entry = {"id": call.id, "name": call.name, "arguments": call.arguments}
             record["tool_results"].append(entry)
             if call.name == SUBMIT_ANSWER:
@@ -139,16 +152,34 @@ class Agent:
                         "content": f"提交的答案不合法：{error}。请修正后重新调用 submit_answer。",
                     }
                 )
+                # 同一步里排在后面的调用也得有个应答，否则下一轮请求里会有没应答的工具调用
+                self._skip_rest(calls[index + 1 :], record, messages)
                 return REJECTED
             entry["result"] = self._execute(registry, call.name, call.arguments)
+            content = json.dumps(entry["result"], ensure_ascii=False)
+            if budget["left"] and len(content) > budget["left"]:
+                entry["withheld"] = True
+                trajectory["tool_results_withheld"] += 1
+                content = json.dumps({"note": WITHHELD_NOTE}, ensure_ascii=False)
+            else:
+                budget["left"] -= len(content)
+                trajectory["tool_chars"] += len(content)
+            messages.append({"role": "tool", "tool_call_id": call.id, "content": content})
+        return CONTINUE
+
+    @staticmethod
+    def _skip_rest(calls: list, record: dict, messages: list[dict]) -> None:
+        for call in calls:
+            record["tool_results"].append(
+                {"id": call.id, "name": call.name, "arguments": call.arguments, "skipped": True}
+            )
             messages.append(
                 {
                     "role": "tool",
                     "tool_call_id": call.id,
-                    "content": json.dumps(entry["result"], ensure_ascii=False),
+                    "content": json.dumps({"note": SKIPPED_NOTE}, ensure_ascii=False),
                 }
             )
-        return CONTINUE
 
     def _execute(self, registry: ToolRegistry, name: str, arguments: dict) -> Any:
         """运行一个知识类工具；出错时把错误信息当作观察结果交还模型。"""

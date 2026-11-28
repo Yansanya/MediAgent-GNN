@@ -36,11 +36,11 @@ cp .env.example .env   # 然后填入 TONGJI_AGI_API_KEY
 │   ├── processed/kg/        #   清洗后的图谱，由脚本构建，不入库
 │   └── manifest.json        #   原始数据的来源、版本与 sha256，入库
 ├── resources/kg/            #   图谱清洗用到的人工确认清单，入库
-├── models/                  #   本地部署的开源模型权重，由脚本下载，不入库
+├── models/                  #   本地部署的开源模型和嵌入模型，由脚本下载，不入库
 │   └── manifest.json        #   模型的来源、版本与 sha256，入库
 ├── scripts/                 # 可执行脚本：下载、分析、图谱预处理、构建评测集、运行评测
 ├── src/mediagent_gnn/       # Python 包
-│   ├── agent/               #   Agent 循环、工具注册表、提示词
+│   ├── agent/               #   Agent 循环、工具注册表、提示词、图谱工具
 │   ├── eval/                #   评测集、运行器、指标
 │   ├── llm/                 #   LLM 后端封装
 │   └── kg.py、medqa.py 等    #   图谱与 MedQA 的数据加载、绘图、报告工具
@@ -149,6 +149,35 @@ uv run python -I scripts/build_kg.py
 
 构建是确定性的：同样的原始数据和清单，输出逐字节相同。
 
+## 图谱检索与语义层
+
+Agent 的图谱工具把一个说法对到图谱节点上，依次试四层，前一层有结果就不再往下：
+
+| 层 | 做法 | 例子 |
+|---|---|---|
+| 规范名、别名、口语说法 | 查清洗出的词典 | `拉肚子` 对上「腹泻」；`阿昔洛韦缓释片` 对上「阿昔洛韦」 |
+| 写法差异 | 只差「症 / 征」这类固定的字，或末尾多一个「病」「症」 | `骨筋膜室综合症` 对上「骨筋膜室综合征」 |
+| 包含 | 说法里带着图谱名称 | `右股骨颈骨折` 对上「股骨颈骨折」 |
+| 语义相近 | 嵌入模型给出的相近度不低于 0.80 | `腰间盘突出症` 对上「腰椎间盘突出」 |
+
+医学名称里差一个字往往就是不同的病，所以"字面相近"只认上表那几种固定的写法差异，其余交给语义层。按症状找疾病不靠名称：`kg_screen` 把每个说法先对到症状，再按命中的症状给疾病打分，越少见的症状权重越高。
+
+语义层用的是 `bge-base-zh-v1.5` 的 ONNX 版本（智源，MIT 许可，约 1 亿参数），从国内镜像 hf-mirror.com 下载，CPU 可跑：
+
+```bash
+uv run python -I scripts/kg_embeddings.py download   # 下载模型，逐文件校验
+uv run python -I scripts/kg_embeddings.py build      # 给每个节点名算一个向量
+```
+
+模型放在 `models/bge-base-zh-v1.5-onnx/`，向量写在 `data/processed/kg/vectors.npz`，都不入库。没有向量文件时前三层照常工作，语义层不启用。
+
+嵌入模型分不清「急性阑尾炎」和「慢性阑尾炎」、「心室颤动」和「心房颤动」，相近度和真正的同义词一样高。所以语义层加了两条规则，并且只把结果当候选：
+
+- 限定词不同的名称不配；含意思相对的词的名称不配（心室 / 心房、增多 / 减少、甲状腺 / 甲状旁腺等）。
+- 语义匹配的结果写明"名称不同，请自行判断"。查疾病时遇到语义匹配，工具只列出候选，由 Agent 用名称再查一次。
+
+三份实测报告在 `reports/data_analysis/`：`kg_retrieval.md`（筛查打分的比较、评测集里的名称能对上多少）、`kg_embeddings.md`（语义层的检验、阈值的来历、过目的结论）、`kg_cleaning.md`（清洗规则）。
+
 ## 评测
 
 ### 构建评测集
@@ -190,10 +219,18 @@ uv run python -I scripts/run_eval.py --model gateway-deepseek --system baseline 
 uv run python -I scripts/run_eval.py --compare <运行ID> <运行ID>
 ```
 
-- 模型在 `configs/models.toml` 里配置，系统在 `configs/systems.toml` 里配置。`baseline` 是纯 LLM；`kg`、`kg_gnn`、`kg_gnn_reflect` 用到的图谱工具、GNN 工具和反思模块还没有实现。
+- 模型在 `configs/models.toml` 里配置，系统在 `configs/systems.toml` 里配置。`baseline` 是纯 LLM；`kg` 是 Agent + 图谱检索，用 `kg_search`、`kg_disease`、`kg_screen` 三个工具；`kg_gnn`、`kg_gnn_reflect` 用到的 GNN 工具和反思模块还没有实现。
 - 每次运行写入两处：`runs/<运行ID>/`（设定、每道题的完整轨迹、指标，不入库）和 `reports/experiments/<运行ID>/`（指标与汇总表，入库）。
 - 模型的响应缓存在 `runs/_cache/`。同样的请求第二次起不再发送，所以重跑和续跑不会重复消耗额度。
 - 汇总各次运行的指标：`uv run python -I scripts/collect_results.py`，写入 `reports/experiments/summary.md`。
+- 系统 `kg` 运行时先装载图谱（两秒左右）。每道题累计发给模型的工具返回有上限，默认 1.2 万字符（`--tool-char-limit`），用完之后的返回只记进轨迹、不再发给模型。
+- 工具的说明或参数格式、累计上限都记在运行设定里，续跑时变了会报错。
+
+看一次运行里 Agent 是怎么用工具的（调用率、步数、工具报错），并打印几条轨迹：
+
+```bash
+uv run python -I scripts/run_diagnostics.py <运行ID> [--samples 6] [--only 答错]
+```
 
 ### 结果图表
 

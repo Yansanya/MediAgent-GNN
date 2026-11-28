@@ -14,11 +14,13 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 from dataclasses import replace
 from pathlib import Path
 
 from mediagent_gnn.agent.core import Agent, AgentConfig
+from mediagent_gnn.agent.kg_tools import make_kg_tools
 from mediagent_gnn.agent.prompts import answer_schema, system_prompt
 from mediagent_gnn.agent.tools import build_registry
 from mediagent_gnn.config import PROJECT_ROOT, ConfigError, load_models, load_systems
@@ -30,6 +32,7 @@ from mediagent_gnn.eval.runner import (
     read_jsonl,
     run_evaluation,
 )
+from mediagent_gnn.kg_index import KnowledgeGraph
 from mediagent_gnn.llm.client import LLMClient
 
 REPORT_DIR = PROJECT_ROOT / "reports" / "experiments"
@@ -60,12 +63,29 @@ def run(args) -> int:
     client = LLMClient(
         replace(model_config, max_concurrency=concurrency), cache_dir=args.runs_dir / "_cache"
     )
-    agent = Agent(
-        client,
-        lambda task: build_registry(list(system_config.tools), answer_schema=answer_schema(task)),
-        config=AgentConfig(max_steps=args.max_steps, nudges=args.nudges),
-    )
-    agent.registry_factory(tasks[0])  # 工具没实现时在这里就报错，而不是跑到一半
+    try:
+        knowledge_tools = []
+        if system_config.tools:
+            # 图谱只读，装载一次，所有题共用
+            graph = KnowledgeGraph.load()
+            knowledge_tools = make_kg_tools(graph, system_config.tools)
+            semantic = (
+                "已启用"
+                if graph.has_semantic
+                else "未启用（没有向量文件，见 scripts/kg_embeddings.py build）"
+            )
+            print(f"图谱已装载：{len(graph.nodes):,} 个节点；语义层{semantic}", flush=True)
+        agent = Agent(
+            client,
+            lambda task: build_registry(knowledge_tools, answer_schema=answer_schema(task)),
+            config=AgentConfig(
+                max_steps=args.max_steps, nudges=args.nudges, tool_char_limit=args.tool_char_limit
+            ),
+        )
+        # 工具没实现时在这里就报错，而不是跑到一半
+        first_registry = agent.registry_factory(tasks[0])
+    except NotImplementedError as exc:
+        raise SystemExit(f"{exc}，不能运行系统 {args.system}") from None
     settings = RunSettings(
         model=model_config.name,
         system=system_config.name,
@@ -75,6 +95,8 @@ def run(args) -> int:
         max_steps=args.max_steps,
         nudges=args.nudges,
         system_prompt=system_prompt(has_tools=bool(system_config.tools)),
+        tools_sha256=tools_digest(first_registry.specs()),
+        tool_char_limit=args.tool_char_limit if knowledge_tools else 0,
     )
     run_id = args.resume or new_run_id(settings)
     print(
@@ -97,6 +119,12 @@ def run(args) -> int:
         f"结果在 {args.runs_dir / run_id}"
     )
     return 0
+
+
+def tools_digest(specs: list[dict]) -> str:
+    """工具定义的哈希。工具的说明或参数格式变了，续跑时会发现对不上。"""
+    payload = json.dumps(specs, ensure_ascii=False, sort_keys=True)
+    return hashlib.sha256(payload.encode("utf-8")).hexdigest()
 
 
 def compare(first_id: str, second_id: str, runs_dir: Path) -> int:
@@ -140,6 +168,12 @@ def main() -> int:
     parser.add_argument("--max-steps", type=int, default=8, help="每道题最多调用多少次模型")
     parser.add_argument("--nudges", type=int, default=1, help="模型不调用工具时最多提醒几次")
     parser.add_argument("--resume", metavar="运行ID", help="接着一次没跑完的运行继续")
+    parser.add_argument(
+        "--tool-char-limit",
+        type=int,
+        default=AgentConfig().tool_char_limit,
+        help="每道题累计发给模型的工具返回最多多少字符；没有图谱工具的系统不涉及",
+    )
     parser.add_argument(
         "--compare", nargs=2, metavar=("运行ID", "运行ID"), help="比较两次运行的准确率差"
     )

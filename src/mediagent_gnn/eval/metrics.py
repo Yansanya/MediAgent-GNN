@@ -89,19 +89,13 @@ def summarize(tasks: list[Task], trajectories: list[dict]) -> dict:
             "unsubmitted": unsubmitted,
         }
 
-    metrics: dict = block(tasks)
-    metrics["unsubmitted_rate"] = ratio(metrics["unsubmitted"], metrics["n"])
-    metrics["errored"] = sum(1 for record in records.values() if record.get("error"))
-    metrics["by_group"] = {
-        label: block([task for task in tasks if predicate(task)])
-        for label, predicate in _groups(tasks)
-    }
-    if tasks[0].task_type == "fact_check":
-        false = [task for task in tasks if task.gold["verdict"] == "错误"]
-        true = [task for task in tasks if task.gold["verdict"] == "正确"]
+    def fact_rates(selected: list[Task]) -> dict:
+        """陈述核对的两个指标：错误陈述被判成正确的比例、正确陈述被判成错误的比例。"""
+        false = [task for task in selected if task.gold["verdict"] == "错误"]
+        true = [task for task in selected if task.gold["verdict"] == "正确"]
         endorsed = sum(1 for task in false if (a := answer_of(task)) and a["verdict"] == "正确")
         alarmed = sum(1 for task in true if (a := answer_of(task)) and a["verdict"] == "错误")
-        metrics["fact_check"] = {
+        return {
             "n_false": len(false),
             "endorse_false": endorsed,
             "endorse_false_rate": ratio(endorsed, len(false)),
@@ -109,8 +103,44 @@ def summarize(tasks: list[Task], trajectories: list[dict]) -> dict:
             "false_alarm": alarmed,
             "false_alarm_rate": ratio(alarmed, len(true)),
         }
+
+    metrics: dict = block(tasks)
+    metrics["unsubmitted_rate"] = ratio(metrics["unsubmitted"], metrics["n"])
+    metrics["errored"] = sum(1 for record in records.values() if record.get("error"))
+    metrics["by_group"] = {
+        label: block([task for task in tasks if predicate(task)])
+        for label, predicate in _groups(tasks)
+    }
+    is_fact_check = tasks[0].task_type == "fact_check"
+    if is_fact_check:
+        metrics["fact_check"] = fact_rates(tasks)
+    metrics["tool_use"] = _tool_use(tasks, records, block, fact_rates if is_fact_check else None)
     metrics.update(_costs(trajectories))
     return metrics
+
+
+def _tool_use(tasks: list[Task], records: dict, block, fact_rates) -> dict:
+    """图谱工具用得怎么样：多少题用了，用了和没用的两组各自答得怎么样。"""
+    used = [task for task in tasks if records.get(task.id, {}).get("tool_calls")]
+    unused = [task for task in tasks if not records.get(task.id, {}).get("tool_calls")]
+    calls = [sum(records[task.id]["tool_calls"].values()) for task in used]
+    chars = [records[task.id].get("tool_chars", 0) for task in used]
+
+    def group(selected: list[Task]) -> dict:
+        item = block(selected)
+        if fact_rates is not None:
+            item["fact_check"] = fact_rates(selected)
+        return item
+
+    return {
+        "tasks_with_tools": len(used),
+        "rate": ratio(len(used), len(tasks)),
+        "with_tools": group(used),
+        "without_tools": group(unused),
+        "calls_per_task": round(sum(calls) / len(calls), 3) if calls else None,
+        "tool_chars_per_task": round(sum(chars) / len(chars)) if chars else None,
+        "withheld": sum(record.get("tool_results_withheld", 0) for record in records.values()),
+    }
 
 
 def _costs(trajectories: list[dict]) -> dict:

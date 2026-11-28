@@ -35,6 +35,8 @@ class RunSettings:
     max_steps: int
     nudges: int
     system_prompt: str
+    tools_sha256: str = ""  # 工具定义（名称、说明、参数格式）的哈希；工具变了对不上
+    tool_char_limit: int = 0  # 每道题累计发给模型的工具返回最多多少字符
 
 
 def new_run_id(settings: RunSettings) -> str:
@@ -129,10 +131,10 @@ def run_evaluation(
 
 
 def _same(previous: dict, record: dict) -> bool:
-    return (
-        _canonical(previous["settings"]) == _canonical(record["settings"])
-        and previous["n_tasks"] == record["n_tasks"]
-    )
+    """这次的设定和原来的是否一致。只比两边都有的字段：旧运行没有后来加的字段，照常续跑。"""
+    old, new = previous["settings"], record["settings"]
+    comparable = {key: value for key, value in new.items() if key in old}
+    return _canonical(comparable) == _canonical(old) and previous["n_tasks"] == record["n_tasks"]
 
 
 def write_outputs(run_dir: Path, report_dir: Path, record: dict, metrics: dict) -> None:
@@ -159,6 +161,48 @@ def _number(value: float | None) -> str:
 
 def _ci(interval: list[float] | None) -> str:
     return f"{_percent(interval[0])} – {_percent(interval[1])}" if interval else "—"
+
+
+def _tool_use_section(tool_use: dict | None, *, fact_check: bool) -> list[str]:
+    """汇总表里"图谱工具的使用"一节。没用过工具的运行（纯 LLM）没有这一节。"""
+    if not tool_use or not tool_use["tasks_with_tools"]:
+        return []
+    headers = ["分组", "题数", "答对", "准确率", "95% 置信区间"]
+    if fact_check:
+        headers += ["认可错误率", "误报率"]
+
+    def row(label: str, item: dict) -> list:
+        cells = [
+            label,
+            f"{item['n']:,}",
+            f"{item['correct']:,}",
+            _percent(item["accuracy"]),
+            _ci(item["accuracy_ci95"]),
+        ]
+        if fact_check:
+            check = item["fact_check"]
+            cells += [_percent(check["endorse_false_rate"]), _percent(check["false_alarm_rate"])]
+        return cells
+
+    return [
+        "## 图谱工具的使用",
+        "",
+        md_table(
+            headers,
+            [
+                row("用了图谱工具", tool_use["with_tools"]),
+                row("没用图谱工具", tool_use["without_tools"]),
+            ],
+        ),
+        "",
+        (
+            f"用了图谱工具的题共 {tool_use['tasks_with_tools']:,} 道"
+            f"（{_percent(tool_use['rate'])}），平均每题调用 {tool_use['calls_per_task']} 次、"
+            f"收到 {_number(tool_use['tool_chars_per_task'])} 字符的工具返回；"
+            f"因为超过上限没有发给模型的返回 {tool_use['withheld']} 次。"
+        ),
+        "",
+    ]
 
 
 def summary_markdown(run_id: str, settings: dict, metrics: dict) -> str:
@@ -227,6 +271,7 @@ def summary_markdown(run_id: str, settings: dict, metrics: dict) -> str:
             ),
             "",
         ]
+    lines += _tool_use_section(metrics.get("tool_use"), fact_check="fact_check" in metrics)
     usage = metrics["usage"]
     lines += [
         "## 开销",

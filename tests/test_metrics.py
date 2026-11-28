@@ -138,3 +138,37 @@ def test_paired_bootstrap():
     assert paired_bootstrap(first, second, n_resamples=500) == result  # 种子固定，结果可复现
     with pytest.raises(ValueError):
         paired_bootstrap([True], [True, False])
+
+
+def test_tool_use_splits_tasks_by_whether_tools_were_called():
+    tasks = [
+        fact_task("错误", "f1"),
+        fact_task("错误", "f2"),
+        fact_task("正确", "t1"),
+        fact_task("正确", "t2"),
+    ]
+    records = [
+        trajectory("f1", {"verdict": "错误"}, tool_calls={"kg_disease": 1}, tool_chars=100),
+        trajectory("f2", {"verdict": "正确"}),  # 没用工具，把错误陈述判成了正确
+        trajectory("t1", {"verdict": "正确"}, tool_calls={"kg_disease": 2}, tool_chars=250),
+        trajectory("t2", {"verdict": "错误"}, tool_calls={}, tool_chars=0),
+    ]
+    use = summarize(tasks, records)["tool_use"]
+    assert use["tasks_with_tools"] == 2 and use["rate"] == 0.5
+    assert use["with_tools"]["n"] == 2 and use["with_tools"]["accuracy"] == 1.0
+    assert use["with_tools"]["fact_check"]["endorse_false_rate"] == 0.0
+    assert use["without_tools"]["n"] == 2 and use["without_tools"]["accuracy"] == 0.0
+    assert use["without_tools"]["fact_check"]["endorse_false_rate"] == 1.0
+    assert use["calls_per_task"] == 1.5 and use["tool_chars_per_task"] == 175
+    assert use["withheld"] == 0
+
+
+def test_tool_use_for_a_run_without_tools():
+    tasks = [mcq_task("B", "a"), mcq_task("B", "b")]
+    records = [trajectory("a", {"answer": "B"}), trajectory("b", {"answer": "B"})]
+    use = summarize(tasks, records)["tool_use"]
+    assert use["tasks_with_tools"] == 0 and use["rate"] == 0.0
+    assert use["with_tools"]["n"] == 0 and use["with_tools"]["accuracy"] is None
+    assert use["without_tools"]["accuracy"] == 1.0
+    assert use["calls_per_task"] is None and use["tool_chars_per_task"] is None
+    assert "fact_check" not in use["without_tools"]  # 选择题没有这两个指标

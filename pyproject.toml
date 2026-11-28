@@ -8,9 +8,11 @@ dependencies = [
     "matplotlib>=3.9",
     "networkx>=3.3",
     "numpy>=1.26",
+    "onnxruntime>=1.32.0",
     "openai>=3.59.0",
     "pandas>=2.2",
     "pyarrow>=17",
+    "tokenizers>=0.23.3",
 ]
 
 [dependency-groups]

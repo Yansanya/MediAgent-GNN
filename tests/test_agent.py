@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import json
+
 from fakes import (
     FakeClient,
     call_reply,
@@ -11,7 +13,7 @@ from fakes import (
     text_reply,
 )
 
-from mediagent_gnn.agent.core import FORCED_SUBMIT, NUDGE
+from mediagent_gnn.agent.core import FORCED_SUBMIT, NUDGE, AgentConfig
 from mediagent_gnn.agent.tools import Tool
 
 SYSTEM = "系统提示词"
@@ -183,3 +185,74 @@ def test_reflection_with_an_invalid_revision_keeps_the_draft():
     trajectory = make_agent(client, reflection=reflection).run(mcq_task(), SYSTEM)
     assert trajectory["answer"]["answer"] == "A"
     assert trajectory["reflection"]["final"]["answer"] == "A"
+
+
+def long_tool() -> Tool:
+    return Tool(
+        "long",
+        "原样返回 text",
+        {"type": "object", "properties": {"text": {"type": "string"}}, "required": ["text"]},
+        handler=lambda arguments: {"text": arguments["text"]},
+    )
+
+
+def tool_messages(request: dict) -> list[dict]:
+    return [message for message in request["messages"] if message["role"] == "tool"]
+
+
+def test_tool_results_stop_being_sent_once_the_budget_is_used_up():
+    long_text = "字" * 500
+    client = FakeClient(
+        call_reply(("long", {"text": long_text})),
+        call_reply(("long", {"text": "短"})),
+        call_reply(SUBMIT),
+    )
+    trajectory = make_agent(client, tools=[long_tool()], tool_char_limit=300).run(
+        mcq_task(), SYSTEM
+    )
+
+    # 第一次返回超过上限：没有发给模型，但轨迹里是完整的
+    first = trajectory["steps"][0]["tool_results"][0]
+    assert first["result"] == {"text": long_text} and first["withheld"] is True
+    withheld = tool_messages(client.requests[1])[0]["content"]
+    assert "已经够多了" in withheld and "字字字" not in withheld
+    # 第二次很短，照常发送
+    sent = tool_messages(client.requests[2])[1]["content"]
+    assert json.loads(sent) == {"text": "短"}
+    assert trajectory["tool_chars"] == len(sent)
+    assert trajectory["tool_results_withheld"] == 1
+    assert trajectory["answer"]["answer"] == "B"
+
+
+def test_budget_is_shared_within_a_task():
+    client = FakeClient(
+        call_reply(("long", {"text": "甲" * 100})),
+        call_reply(("long", {"text": "乙" * 200})),
+        call_reply(SUBMIT),
+    )
+    trajectory = make_agent(client, tools=[long_tool()], tool_char_limit=300).run(
+        mcq_task(), SYSTEM
+    )
+    # 第一次用了 111 个字符，剩下的不够发第二次
+    assert trajectory["tool_chars"] == len(json.dumps({"text": "甲" * 100}, ensure_ascii=False))
+    assert trajectory["tool_results_withheld"] == 1
+
+
+def test_no_budget_means_no_limit():
+    client = FakeClient(call_reply(("long", {"text": "字" * 5000})), call_reply(SUBMIT))
+    trajectory = make_agent(client, tools=[long_tool()], tool_char_limit=0).run(mcq_task(), SYSTEM)
+    assert trajectory["tool_chars"] > 5000 and trajectory["tool_results_withheld"] == 0
+    assert AgentConfig().tool_char_limit == 12_000
+
+
+def test_calls_after_a_rejected_answer_get_a_reply():
+    client = FakeClient(call_reply(("submit_answer", {"answer": "Z"}), ECHO), call_reply(SUBMIT))
+    trajectory = make_agent(client, tools=[echo_tool()]).run(mcq_task(), SYSTEM)
+
+    replies = tool_messages(client.requests[1])
+    assert len(replies) == 2  # 被驳回的提交和被跳过的 echo 各有一条
+    assert "不合法" in replies[0]["content"]
+    assert "答案需要先修正" in replies[1]["content"] and replies[1]["tool_call_id"] == "call_2"
+    assert trajectory["steps"][0]["tool_results"][1]["skipped"] is True  # echo 没有执行
+    assert trajectory["tool_calls"] == {"echo": 1}
+    assert client.requests[1]["tool_choice"] == FORCED_SUBMIT

@@ -221,3 +221,43 @@ def test_existing_run_needs_resume(tmp_path):
 def test_run_id_names_the_run():
     settings = make_settings([mcq_task()])
     assert new_run_id(settings).endswith("-m-s-d")
+
+
+def test_resume_tolerates_settings_that_older_runs_did_not_have(tmp_path):
+    tasks = [mcq_task("B", f"t{i}") for i in range(2)]
+    run_dir = tmp_path / "runs" / "r1"
+    prepare_interrupted_run(run_dir, tasks, [FakeAgent().run(tasks[0], "提示词")])
+    config = json.loads((run_dir / "config.json").read_text("utf-8"))
+    for key in ("tools_sha256", "tool_char_limit"):  # 旧运行的设定里没有这两个字段
+        config["settings"].pop(key, None)
+    (run_dir / "config.json").write_text(json.dumps(config, ensure_ascii=False), "utf-8")
+
+    agent = FakeAgent()
+    settings = dataclasses.replace(make_settings(tasks), tools_sha256="abc", tool_char_limit=12_000)
+    metrics = run_evaluation(
+        agent,
+        tasks,
+        settings,
+        concurrency=2,
+        run_dir=run_dir,
+        report_dir=tmp_path / "reports",
+        resume=True,
+    )
+    assert agent.calls == ["t1"] and metrics["n"] == 2
+
+
+def test_resume_refuses_when_the_tool_definitions_changed(tmp_path):
+    tasks = [mcq_task("B", f"t{i}") for i in range(2)]
+    run_dir = tmp_path / "runs" / "r1"
+    prepare_interrupted_run(run_dir, tasks, [FakeAgent().run(tasks[0], "提示词")])
+    settings = dataclasses.replace(make_settings(tasks), tools_sha256="工具定义变了")
+    with pytest.raises(ValueError, match="不一致"):
+        run_evaluation(
+            FakeAgent(),
+            tasks,
+            settings,
+            concurrency=2,
+            run_dir=run_dir,
+            report_dir=tmp_path / "reports",
+            resume=True,
+        )
