@@ -114,7 +114,7 @@ def used(tool: str, records: dict) -> int:
 def tokens_per_task(metrics: dict) -> str:
     usage, n = metrics["usage"], metrics["n"]
     total = sum(usage.get(key, 0) for key in ("prompt_tokens", "completion_tokens"))
-    return f"{total / n:,}" if n else "—"
+    return f"{round(total / n):,}" if n else "—"
 
 
 HEADERS = [

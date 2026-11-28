@@ -124,7 +124,13 @@ def run(args) -> int:
         tool_char_limit=args.tool_char_limit if knowledge_tools else 0,
         gnn_model=f"{args.gnn_model or system_config.gnn_model}:{ranker.digest}" if ranker else "",
     )
-    run_id = args.resume or new_run_id(settings)
+    run_id = new_run_id(settings) if not args.resume else args.resume
+    # 运行ID精确到秒。同一秒里启动的另一次运行（模型、系统、数据集都相同）已经占了这个ID时，在后面加序号；
+    # 续跑的目录本来就该存在，不走这段
+    serial, base = 2, run_id
+    while not args.resume and (args.runs_dir / run_id / "trajectories.jsonl").exists():
+        run_id = f"{base}-{serial}"
+        serial += 1
     print(
         f"模型 {model_config.model}，系统 {system_config.name}，数据集 {args.dataset}，"
         f"共 {len(tasks)} 题，并发 {concurrency}，运行ID {run_id}",
