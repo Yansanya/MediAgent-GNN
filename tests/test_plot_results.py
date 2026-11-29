@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import importlib.util
+import json
 import sys
 from pathlib import Path
 
@@ -203,3 +204,85 @@ def test_table_icons_form_one_column_level_with_their_names(plot, monkeypatch):
         assert icon.x1 < box.x0  # 在名字左边
     assert header.get_horizontalalignment() == "left"
     assert header.get_position()[0] == names[0].get_position()[0]  # 表头在名字正上方
+
+
+def test_systems_are_numbered_in_config_order_and_get_dots_from_their_tools(plot, tmp_path):
+    path = tmp_path / "systems.toml"
+    path.write_text(
+        "[systems.baseline]\ntools = []\nreflection = false\n\n"
+        '[systems.kg]\ntools = ["kg_search", "kg_disease", "kg_screen"]\nreflection = false\n\n'
+        '[systems.kg_gnn]\ntools = ["kg_search", "gnn_rank"]\nreflection = false\n\n'
+        "[systems.reflect]\ntools = []\nreflection = true\n",
+        encoding="utf-8",
+    )
+
+    systems = plot.styled_systems(["kg_gnn", "baseline", "other", "kg"], path)
+
+    assert [(s.key, s.mark, s.label) for s in systems] == [
+        ("baseline", "\u2460", "\u2460 \u7eaf LLM"),
+        ("kg", "\u2461", "\u2461 + \u56fe\u8c31\u68c0\u7d22"),
+        ("kg_gnn", "\u2462", "\u2462 + GNN"),
+        ("other", "other", "other"),  # 没登记的系统排在最后，原样用名字
+    ]
+    assert [s.capabilities for s in systems] == [(), ("kg",), ("kg", "gnn"), ()]
+    assert plot.styled_systems(["reflect"], path)[0].capabilities == ("reflection",)
+    assert plot.tool_order(path) == ["kg_search", "kg_disease", "kg_screen", "gnn_rank"]
+
+
+def test_only_models_with_two_complete_systems_are_compared(plot):
+    latest = {}
+    for model, system, datasets in (
+        ("full", "baseline", ("a", "b")),
+        ("full", "kg", ("a", "b")),
+        ("full", "kg_gnn", ("a",)),  # 只跑了一个评测集，不算
+        ("solo", "baseline", ("a", "b")),  # 只有一个系统，没有可比的
+        ("partial", "baseline", ("a",)),
+        ("partial", "kg", ("a", "b")),
+        ("partial", "kg_gnn", ("a", "b")),
+    ):
+        for dataset in datasets:
+            latest[(model, system, dataset)] = {"run_id": f"{model}-{system}-{dataset}"}
+
+    selected = plot.select_models(latest)
+
+    assert set(selected) == {"full", "partial"}
+    assert set(selected["full"]) == {"baseline", "kg"}
+    assert set(selected["partial"]) == {"kg", "kg_gnn"}
+    assert set(selected["partial"]["kg"]) == {"a", "b"}
+
+
+def test_tool_use_counts_tasks_not_calls(plot, tmp_path):
+    run = tmp_path / "run"
+    run.mkdir()
+    rows = [
+        {"task_id": "1", "tool_calls": {"kg_search": 2}},  # 同一道题调了两次，只算一道
+        {"task_id": "2", "tool_calls": {"kg_search": 1, "kg_disease": 1}},
+        {"task_id": "3", "tool_calls": {}},
+    ]
+    (run / "trajectories.jsonl").write_text(
+        "".join(json.dumps(row) + "\n" for row in rows), encoding="utf-8"
+    )
+
+    assert plot.tool_counts({"run_id": "run"}, tmp_path) == {"kg_search": 2, "kg_disease": 1}
+    assert plot.tool_counts({"run_id": "gone"}, tmp_path) is None
+
+
+def test_system_accuracy_carries_the_model_icon_and_dots_on_every_bar(plot, monkeypatch):
+    drawn = []
+    monkeypatch.setattr(plot, "_save", lambda fig, filename: drawn.append(fig) or filename)
+    plot.use_report_style()
+    model = plot.Model("m", "Qwen-X", "qwen", "#082DFF")
+    systems = [
+        plot.System("baseline", "\u2460", "\u2460 \u7eaf LLM", ()),
+        plot.System("kg_gnn", "\u2462", "\u2462 + GNN", ("kg", "gnn")),
+    ]
+    metrics = {"accuracy": 0.9, "accuracy_ci95": [0.88, 0.92]}
+    by_system = {system.key: {"d": {"metrics": metrics}} for system in systems}
+
+    plot.plot_system_accuracy(model, "d", by_system, systems)
+
+    header, ax = drawn[0].axes
+    assert [text.get_text() for text in header.texts] == ["Qwen-X"]
+    assert header.get_legend() is not None  # 能力圆点的图例
+    assert [t.get_text() for t in ax.get_xticklabels()] == [s.label for s in systems]
+    assert len(ax.artists) == 2 * (1 + 3)  # 每根柱顶：图标加三个圆点

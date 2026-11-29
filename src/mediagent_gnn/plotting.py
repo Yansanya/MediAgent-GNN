@@ -8,6 +8,9 @@
 - 每个评测集单独一张图，图里不写标题、图例和说明文字。
 
 比较不同的系统时，模型图标下面再加一排"底座圆点"，表示这个系统具备哪些能力（add_capabilities）。
+
+成组的柱子（一组里好几根）用 gradient_columns 的 xs、width 自己排位置，横轴配两级标签（two_level_labels）；
+有正有负的差值用 difference_columns。要标题、图例时用 figure_with_header 在图顶上留一条标题栏。
 """
 
 from __future__ import annotations
@@ -293,6 +296,12 @@ def _rounded_top(x0, x1, y0, y1, rx, ry) -> Path:
     )
 
 
+def _rounded_bottom(x0, x1, y0, y1, rx, ry) -> Path:
+    """只有下面两个角是圆角的矩形：把圆角在上的那个上下翻转过来。"""
+    flipped = _rounded_top(x0, x1, -y1, -y0, rx, ry)
+    return Path(flipped.vertices * [1, -1], flipped.codes)
+
+
 def gradient_bar(
     ax,
     x: float,
@@ -304,11 +313,14 @@ def gradient_bar(
     radius: float = 9.0,
     strength: float = 1.0,
 ) -> None:
-    """渐变柱：柱顶是 color，往下越来越淡，顶上两个角是圆的（radius 磅）。
+    """渐变柱：离开 bottom 的那一头是 color，往 bottom 越来越淡，这一头的两个角是圆的（radius 磅）。
 
-    bottom 是柱子从哪里画起。strength 小于 1 时整根柱子更浅，用来表示"能力较少"的那一档。
-    调用前先定好 xlim、ylim：圆角半径按磅换算要用到坐标范围和坐标轴的大小。坐标范围会保持不变。
+    top 比 bottom 大时柱子向上，比 bottom 小时向下（差值图里负的柱子），颜色深的一端都在离开 bottom 的那一头。
+    strength 小于 1 时整根柱子更浅。调用前先定好 xlim、ylim：圆角半径按磅换算要用到坐标范围和坐标轴的
+    大小，柱子很矮或很窄时半径随之缩小。坐标范围会保持不变。
     """
+    if top == bottom:
+        return
     fig = ax.figure
     xlim, ylim = ax.get_xlim(), ax.get_ylim()
     box = ax.get_window_extent()
@@ -318,18 +330,29 @@ def gradient_bar(
         (ylim[1] - ylim[0]) / (box.height * points),
     )
     left, right = x - width / 2, x + width / 2
-    cmap = LinearSegmentedColormap.from_list("bar", [tint(color, 0.84), tint(color, 1 - strength)])
+    low, high = sorted((bottom, top))
+    light, deep = tint(color, 0.84), tint(color, 1 - strength)
+    downward = top < bottom
+    cmap = LinearSegmentedColormap.from_list("bar", [deep, light] if downward else [light, deep])
     # imshow 会改坐标范围，所以先画出来，最后把范围设回去
     image = ax.imshow(
         np.linspace(0, 1, 256).reshape(-1, 1),
-        extent=[left, right, bottom, top],
+        extent=[left, right, low, high],
         aspect="auto",
         origin="lower",
         cmap=cmap,
         interpolation="bilinear",
         zorder=2,
     )
-    shape = _rounded_top(left, right, bottom, top, radius * per_point[0], radius * per_point[1])
+    corner = _rounded_bottom if downward else _rounded_top
+    shape = corner(
+        left,
+        right,
+        low,
+        high,
+        min(radius * per_point[0], width / 2),
+        min(radius * per_point[1], (high - low) / 2),
+    )
     image.set_clip_path(shape, transform=ax.transData)
     ax.set_xlim(xlim)
     ax.set_ylim(ylim)
@@ -379,6 +402,25 @@ def reserve_top(ax, points: float, top: float) -> None:
     ax.set_ylim(low, (top - share * low) / (1 - share))
 
 
+def reserve_edges(ax, points: float, bottom: float, top: float) -> None:
+    """把 y 轴的下限、上限设在 bottom 之下、top 之上，各留出 points 磅（给两端外面的数值）。
+
+    要在版式定下来之后调用（坐标轴的大小要用到），差值图的 0 在中间、上下都要标数值。
+    """
+    height = ax.get_window_extent().height * 72 / ax.figure.dpi
+    share = points / height
+    span = top - bottom
+    ax.set_ylim(bottom - share * span, top + share * span)
+
+
+def _whisker(ax, x: float, low: float, high: float) -> None:
+    """柱顶的置信区间：一小段竖线，两头各一撮横帽。"""
+    # 竖线两端用平头：圆头会伸出端点半个线宽，比横帽的半厚度还长一点，从帽子底下露出一个小尖
+    ax.plot([x, x], [low, high], **{**outlined(), "solid_capstyle": "butt"})
+    for end in (low, high):
+        ax.plot([x - 0.04, x + 0.04], [end, end], **outlined(1.1))
+
+
 def outlined(lw: float = 1.3) -> dict:
     """画线用的参数：白色线加一圈深色描边，放在深色和浅色的柱子上都看得清。"""
     return {
@@ -390,6 +432,11 @@ def outlined(lw: float = 1.3) -> dict:
     }
 
 
+def _value_text(fmt, value: float) -> str:
+    """柱顶的数值怎么写：fmt 是格式字符串，或者是一个把数值写成文字的函数。"""
+    return fmt(value) if callable(fmt) else fmt.format(value)
+
+
 def gradient_columns(
     ax,
     values: list[float],
@@ -397,43 +444,43 @@ def gradient_columns(
     low: float,
     top: float,
     *,
-    fmt: str,
+    fmt,
     icons: list[str | None] | None = None,
     capabilities: list[Collection[str]] | None = None,
     whiskers: list[tuple[float, float]] | None = None,
     subs: list[str] | None = None,
+    xs: list[float] | None = None,
+    width: float = 0.5,
     label_pt: float = 11.5,
     icon_pt: float = 24.0,
 ) -> None:
     """标准柱状图的主体：一列渐变柱，柱顶之上依次是数值、可选的一行小字、图标。
 
-    柱子从 low 画到各自的值，颜色依次是 colors。fmt 是数值的写法；icons 是柱顶的模型图标，
+    柱子从 low 画到各自的值，颜色依次是 colors。fmt 是数值的写法（格式字符串，或者把数值写成文字的函数）；
+    icons 是柱顶的模型图标，
     没有图标的写 None；subs 是数值上方的一行小字（如样本数）。whiskers 给出时是各柱的置信区间，
-    画成柱顶的一小段线，数值和图标放在区间上端之上。坐标范围和刻度要先用 standard_axes 定好。
+    画成柱顶的一小段线，数值和图标放在区间上端之上。xs 是各柱的横坐标（默认 0, 1, 2 …），
+    width 是柱宽（横坐标每 1 一格）：成组的柱子靠自己排位置。坐标范围和刻度要先用 standard_axes 定好。
 
     capabilities 给出时是各柱具备的能力（名字取自 CAPABILITIES），数值上面放的是"底座圆点 + 模型图标"
     （见 add_capabilities），icons 此时是各柱的模型图标。
     """
     if capabilities is not None and len(capabilities) != len(values):
         raise ValueError("capabilities 要和 values 一一对应")
+    xs = np.arange(len(values)) if xs is None else list(xs)
     # 先把版式定下来：渐变柱的圆角半径要用到坐标轴的实际大小，柱顶留白也要按它来算
     ax.figure.tight_layout()
-    stack = icon_pt
+    stack = icon_pt if (icons and any(icons)) or capabilities is not None else 0.0
     if capabilities is not None:
         stack += _CAPABILITY_GAP + capability_dot_pt(icon_pt)
     needed = 7 + (_SUB_PT * 1.4 if subs else 0) + label_pt * 1.3 + 5 + stack
     reserve_top(ax, needed, top)
-    xs = np.arange(len(values))
     for x, value, color in zip(xs, values, colors, strict=True):
-        gradient_bar(ax, x, value, color, low)
+        gradient_bar(ax, x, value, color, low, width=width)
     anchors = [high for _, high in whiskers] if whiskers else values
     for index, (x, value, anchor) in enumerate(zip(xs, values, anchors, strict=True)):
         if whiskers:
-            lo, hi = whiskers[index]
-            # 竖线两端用平头：圆头会伸出端点半个线宽，比横帽的半厚度还长一点，从帽子底下露出一个小尖
-            ax.plot([x, x], [lo, hi], **{**outlined(), "solid_capstyle": "butt"})
-            for end in (lo, hi):
-                ax.plot([x - 0.04, x + 0.04], [end, end], **outlined(1.1))
+            _whisker(ax, x, *whiskers[index])
         dy = 7.0
         if subs:
             ax.annotate(
@@ -448,7 +495,7 @@ def gradient_columns(
             )
             dy += _SUB_PT * 1.4
         ax.annotate(
-            fmt.format(value),
+            _value_text(fmt, value),
             (x, anchor),
             xytext=(0, dy),
             textcoords="offset points",
@@ -470,3 +517,171 @@ def gradient_columns(
             )
         elif icons and icons[index]:
             add_icon(ax, icons[index], (x, anchor), dy=above, size=icon_pt)
+
+
+def signed(value: float) -> str:
+    """差值的写法：带正负号的一位小数，四舍五入后是 0 的只写 0.0。"""
+    return f"{round(value, 1) + 0.0:+.1f}" if round(value, 1) else "0.0"
+
+
+def difference_columns(
+    ax,
+    values: list[float],
+    lows: list[float],
+    highs: list[float],
+    colors: list[str],
+    *,
+    fmt=signed,
+    xs: list[float] | None = None,
+    width: float = 0.5,
+    label_pt: float = 11.5,
+    gap: float = 7.0,
+) -> None:
+    """有正有负的一列渐变柱，用来画差值（如系统③减系统②）。
+
+    柱子从 0 画起：正的向上、负的向下，高度取四舍五入到一位小数的值，和标出来的数一致。lows、highs 是
+    各柱的 95% 置信区间，画成一小段线（两头相同就不画），数值标在区间的外侧：正的在上、负的在下。
+    横轴、纵轴的范围要先定好（0 在中间，上下都留出数值的位置，见 reserve_edges）。
+    """
+    xs = np.arange(len(values)) if xs is None else list(xs)
+    for x, value, low, high, color in zip(xs, values, lows, highs, colors, strict=True):
+        shown = round(value, 1) + 0.0
+        if shown:
+            gradient_bar(ax, x, shown, color, 0.0, width=width)
+        if low != high:
+            _whisker(ax, x, low, high)
+        upward = value >= 0
+        ax.annotate(
+            _value_text(fmt, shown),
+            (x, high if upward else low),
+            xytext=(0, gap if upward else -gap),
+            textcoords="offset points",
+            ha="center",
+            va="bottom" if upward else "top",
+            fontsize=label_pt,
+            fontweight="bold",
+            color=INK,
+        )
+
+
+def two_level_labels(
+    ax,
+    groups: list[tuple[str, list[tuple[float, str]]]],
+    *,
+    name_pt: float = 10.0,
+    group_pt: float = 11.0,
+) -> None:
+    """两级横轴标签，用在成组的柱子上。
+
+    groups 里每项是 (组名, [(横坐标, 名字), ...])：名字（可以留空）写在各自横坐标的正下方一行，组名写在
+    组的中点、再往下一行（都没有名字时紧挨着横轴）；相邻两组之间，在标签区里画一条短的浅色竖线。
+    横轴原来的刻度标签不再显示。
+    """
+    ax.set_xticks([])
+    titled = -25 if any(name for _, slots in groups for _, name in slots) else -5
+    for index, (title, slots) in enumerate(groups):
+        for x, name in slots:
+            if name:
+                ax.annotate(
+                    name,
+                    (x, 0),
+                    xycoords=("data", "axes fraction"),
+                    xytext=(0, -5),
+                    textcoords="offset points",
+                    ha="center",
+                    va="top",
+                    fontsize=name_pt,
+                    color=TICK,
+                )
+        centre = (slots[0][0] + slots[-1][0]) / 2
+        if title:
+            ax.annotate(
+                title,
+                (centre, 0),
+                xycoords=("data", "axes fraction"),
+                xytext=(0, titled),
+                textcoords="offset points",
+                ha="center",
+                va="top",
+                fontsize=group_pt,
+                color=INK,
+            )
+        if index:
+            edge = (groups[index - 1][1][-1][0] + slots[0][0]) / 2
+            ax.annotate(
+                "",
+                (edge, 0),
+                xycoords=("data", "axes fraction"),
+                xytext=(0, titled - 15),
+                textcoords="offset points",
+                arrowprops={
+                    "arrowstyle": "-",
+                    "color": GRID,
+                    "linewidth": 0.8,
+                    "shrinkA": 0,
+                    "shrinkB": 0,
+                },
+            )
+
+
+def figure_with_header(
+    nrows: int,
+    ncols: int,
+    figsize,
+    *,
+    width_ratios=None,
+    header_ratio: float = 0.09,
+) -> tuple:
+    """建一张顶部带一条标题栏的图：面板排成 nrows 行 ncols 列，标题栏横贯最上面一行。
+
+    返回 (fig, 标题栏, 各面板)，面板按行排。标题栏和面板都放在同一个网格里，save_figure 排版时才不会互相压住。
+    """
+    fig = plt.figure(figsize=figsize)
+    grid = fig.add_gridspec(
+        nrows + 1, ncols, height_ratios=[header_ratio, *([1] * nrows)], width_ratios=width_ratios
+    )
+    header = fig.add_subplot(grid[0, :])
+    header.axis("off")
+    panels = [
+        fig.add_subplot(grid[row + 1, column]) for row in range(nrows) for column in range(ncols)
+    ]
+    return fig, header, panels
+
+
+def figure_header(header, title: str, legend=None) -> None:
+    """标题栏：左边写图的名字（如模型名）；legend 是往标题栏里放图例的函数（给它标题栏这个坐标轴），
+    不写就没有图例。"""
+    header.text(0, 0.5, title, ha="left", va="center", fontsize=13, fontweight="bold", color=INK)
+    if legend is not None:
+        legend(header)
+
+
+def _swatch(color: str, side: int = 64) -> np.ndarray:
+    """图例里的小色块（RGBA）：上深下浅的渐变，顶上两个角是圆的，和柱子一个样子。"""
+    deep, light = (np.array(to_rgb(value)) for value in (color, tint(color, 0.55)))
+    rows = np.linspace(0, 1, side).reshape(side, 1, 1)  # 第 0 行在最上面
+    rgb = deep * (1 - rows) + light * rows
+    y, x = np.mgrid[0:side, 0:side] + 0.5
+    radius = side * 0.24
+    outside = np.zeros((side, side), dtype=bool)
+    for centre_x in (radius, side - radius):  # 左上、右上两个角
+        corner = (x < radius) if centre_x == radius else (x > side - radius)
+        outside |= corner & (y < radius) & ((x - centre_x) ** 2 + (y - radius) ** 2 > radius**2)
+    alpha = np.where(outside, 0.0, 1.0)[..., None]
+    return np.concatenate([np.broadcast_to(rgb, (side, side, 3)), alpha], axis=2)
+
+
+def color_legend(ax, entries: Iterable[tuple[str, str]], **options) -> None:
+    """图例：entries 里每项是 (名字, 颜色)，色块用这种颜色的渐变。ax 一般是标题栏。"""
+    entries = list(entries)
+    ax.legend(
+        [_swatch(color) for _, color in entries],
+        [name for name, _ in entries],
+        handler_map={np.ndarray: _ImageHandler()},
+        frameon=False,
+        handleheight=1.5,
+        handlelength=1.5,
+        columnspacing=1.6,
+        borderaxespad=0.1,
+        **{"ncol": len(entries), **options},
+    )

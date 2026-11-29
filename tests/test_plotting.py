@@ -5,7 +5,10 @@ from __future__ import annotations
 import io
 
 import matplotlib.pyplot as plt
+import numpy as np
 import pytest
+from matplotlib.colors import to_rgb
+from matplotlib.path import Path
 
 from mediagent_gnn.plotting import (
     CAPABILITIES,
@@ -13,14 +16,32 @@ from mediagent_gnn.plotting import (
     add_icon,
     capability_dot_pt,
     capability_legend,
+    color_legend,
+    difference_columns,
+    figure_header,
+    figure_with_header,
+    gradient_bar,
     gradient_columns,
     load_capability,
     load_icon,
     nice_ceiling,
     reserve_top,
+    signed,
     standard_axes,
     ticks_between,
+    two_level_labels,
 )
+
+
+def _display_y(ax, value: float) -> float:
+    """数据坐标里的 y 换成画布坐标。"""
+    return ax.transData.transform((0, value))[1]
+
+
+def _curved_vertices(ax, image) -> np.ndarray:
+    """柱子裁剪路径里圆角那几段的顶点（画布坐标）。"""
+    path = image.get_clip_path().get_fully_transformed_path()
+    return path.vertices[path.codes == Path.CURVE4]
 
 
 def test_icon_is_drawn_with_the_requested_side_in_points():
@@ -245,3 +266,134 @@ def test_capability_badges_are_square_images_on_a_transparent_background():
         image = load_capability(name)
         assert image.shape == (512, 512, 4)
         assert image[..., 3].min() == 0
+
+
+def test_columns_can_be_placed_anywhere_and_drawn_narrower():
+    _, ax = plt.subplots(figsize=(8, 3))
+    standard_axes(ax, ["", "", ""], 0.0, 10.0, range(0, 11, 5))
+
+    gradient_columns(
+        ax, [3.0, 5.0, 7.0], ["#4D6BFE"] * 3, 0.0, 10.0, fmt="{:.1f}", xs=[0.0, 0.8, 4.0], width=0.4
+    )
+
+    extents = [image.get_extent() for image in ax.images]
+    assert [(x0 + x1) / 2 for x0, x1, _, _ in extents] == pytest.approx([0.0, 0.8, 4.0])
+    assert all(x1 - x0 == pytest.approx(0.4) for x0, x1, _, _ in extents)
+
+
+def test_columns_without_icons_do_not_reserve_room_for_one():
+    plain, with_icon = plt.subplots(figsize=(6, 4))[1], plt.subplots(figsize=(6, 4))[1]
+    for ax in (plain, with_icon):
+        standard_axes(ax, ["first"], 0.0, 10.0, range(0, 11, 5))
+    gradient_columns(plain, [5.0], ["#4D6BFE"], 0.0, 10.0, fmt="{:.1f}")
+    gradient_columns(with_icon, [5.0], ["#4D6BFE"], 0.0, 10.0, fmt="{:.1f}", icons=["qwen"])
+
+    assert plain.get_ylim()[1] < with_icon.get_ylim()[1]  # 没有图标时，柱顶之上只留数值的位置
+    assert not plain.artists
+
+
+def test_the_value_can_be_written_by_a_function():
+    _, ax = plt.subplots(figsize=(6, 4))
+    standard_axes(ax, ["a", "b"], 0.0, 10.0, range(0, 11, 5))
+
+    gradient_columns(ax, [0.06, 5.0], ["#4D6BFE"] * 2, 0.0, 10.0, fmt=lambda value: f"{value:.2f}%")
+
+    assert [text.get_text() for text in ax.texts] == ["0.06%", "5.00%"]
+
+
+def test_a_negative_difference_hangs_down_with_rounded_bottom_corners():
+    _, ax = plt.subplots(figsize=(6, 4))
+    ax.set_ylim(-2, 2)
+
+    difference_columns(ax, [0.5, -0.5, 0.0], [-0.2, -1.2, 0.0], [1.0, 0.1, 0.0], ["#4D6BFE"] * 3)
+
+    up, down = ax.images  # 差值是 0 的那根不画柱子
+    assert tuple(up.get_extent()[2:]) == (0.0, pytest.approx(0.5))
+    assert tuple(down.get_extent()[2:]) == (pytest.approx(-0.5), 0.0)
+    middle = (_display_y(ax, -0.5) + _display_y(ax, 0.5)) / 2
+    assert (_curved_vertices(ax, up)[:, 1] > middle).all()  # 向上的柱子圆角在上
+    assert (_curved_vertices(ax, down)[:, 1] < middle).all()  # 向下的柱子圆角在下
+    # 数值标在区间的外侧：正的在上、负的在下；两头相同的区间不画
+    labelled = [(text.get_text(), text.xy[1], text.get_va()) for text in ax.texts]
+    assert labelled == [("+0.5", 1.0, "bottom"), ("-0.5", -1.2, "top"), ("0.0", 0.0, "bottom")]
+    assert len(ax.lines) == 6  # 两段区间，各是竖线加两撮横帽
+
+
+def test_a_very_short_or_narrow_bar_gets_corners_to_match():
+    _, ax = plt.subplots(figsize=(6, 4))
+    ax.set_xlim(-1, 2)
+    ax.set_ylim(0, 100)
+
+    gradient_bar(ax, 0, 1.0, "#4D6BFE", 0.0, width=0.5)  # 高度不到 9 磅
+    gradient_bar(ax, 1, 60.0, "#4D6BFE", 0.0, width=0.1)  # 宽度不到 18 磅
+
+    short, narrow = ax.images
+    ys = short.get_clip_path().get_fully_transformed_path().vertices[:-1, 1]  # 末尾是闭合用的占位点
+    assert ys.min() == pytest.approx(_display_y(ax, 0.0))  # 圆角不会伸到柱子外面去
+    assert ys.max() == pytest.approx(_display_y(ax, 1.0))
+    xs = narrow.get_clip_path().get_fully_transformed_path().vertices[:-1, 0]
+    assert xs.max() - xs.min() == pytest.approx(
+        ax.transData.transform((0.05, 0))[0] - ax.transData.transform((-0.05, 0))[0]
+    )
+
+
+def test_two_level_labels_name_each_bar_and_each_group():
+    _, ax = plt.subplots(figsize=(8, 3))
+    standard_axes(ax, [""] * 5, 0.0, 1.0, [0, 1])
+
+    two_level_labels(ax, [("甲", [(0, "a"), (1, "b")]), ("乙", [(3, "")])])
+
+    texts = {text.get_text(): text for text in ax.texts if text.get_text()}
+    assert sorted(texts) == ["a", "b", "乙", "甲"]  # 两个人的名字各写一次；空名字不写
+    assert (texts["甲"].xy[0], texts["乙"].xy[0]) == (0.5, 3.0)  # 组名写在组的中点
+    assert texts["a"].xy[0] == 0 and texts["b"].xy[0] == 1
+    assert ax.get_xlim() == (-0.65, 5 - 0.35)  # 标签写在轴外，坐标范围不变
+    assert ax.get_xticks().size == 0
+
+
+def test_a_figure_with_header_keeps_the_title_strip_above_the_panels():
+    fig, header, panels = figure_with_header(2, 3, (12, 6))
+    figure_header(header, "标题")
+
+    assert len(panels) == 6 and not header.axison
+    assert [text.get_text() for text in header.texts] == ["标题"]
+    assert header.get_legend() is None
+    fig.canvas.draw()
+    renderer = fig.canvas.get_renderer()
+    strip = header.get_window_extent(renderer)
+    edges = [panel.get_window_extent(renderer) for panel in panels]
+    assert strip.y0 >= max(edge.y1 for edge in edges)
+    assert (strip.x0, strip.x1) == pytest.approx((edges[0].x0, edges[-1].x1))  # 横贯整个宽度
+
+
+def test_the_header_can_carry_the_capability_legend():
+    _, header, _ = figure_with_header(1, 1, (6, 4))
+
+    figure_header(header, "标题", legend=capability_legend)
+
+    assert [text.get_text() for text in header.get_legend().get_texts()] == [
+        "图谱检索",
+        "GNN",
+        "反思校验",
+    ]
+
+
+def test_color_legend_shows_little_gradient_bars():
+    _, ax = plt.subplots()
+    ax.axis("off")
+
+    color_legend(ax, [("现行打分", "#059669"), ("GNN", "#EA580C")], loc="center")
+
+    legend = ax.get_legend()
+    assert [text.get_text() for text in legend.get_texts()] == ["现行打分", "GNN"]
+    green, orange = (handle.get_data() for handle in legend.legend_handles)
+    assert green.shape == (64, 64, 4) and orange.shape == (64, 64, 4)
+    assert green[2, 2, 3] == 0.0 and green[63, 32, 3] == 1.0  # 只有顶上两个角是透明的
+    assert tuple(green[0, 32, :3]) == pytest.approx(to_rgb("#059669"))  # 最上面一行是本色
+    assert tuple(green[63, 32, :3]) != pytest.approx(to_rgb("#059669"))  # 往下变浅
+
+
+def test_difference_text_has_a_sign_unless_it_rounds_to_zero():
+    assert signed(1.26) == "+1.3"
+    assert signed(-2.5) == "-2.5"
+    assert signed(-0.04) == "0.0"

@@ -259,8 +259,11 @@ uv run python -I scripts/run_diagnostics.py <运行ID> [--samples 6] [--only 答
 ### 结果图表
 
 ```bash
-uv run python -I scripts/plot_results.py                # 纯 LLM（baseline）的结果
-uv run python -I scripts/plot_results.py --system kg    # 别的系统，跑完后同样一条命令
+uv run python -I scripts/plot_results.py                     # 纯 LLM（baseline）的结果：横轴是各模型
+uv run python -I scripts/plot_results.py --system kg         # 别的系统，跑完后同样一条命令
+uv run python -I scripts/plot_results.py --compare-systems   # 横轴换成各系统（①②③…），每个跑过两个以上系统的模型各出一套
+uv run python -I scripts/plot_gnn.py                         # GNN 的消融：问答层面、强制调用、检索层面
+uv run python -I scripts/plot_gnn.py --only qa retrieval     # 只画其中几组（qa、forced、retrieval）
 ```
 
 与 `collect_results.py` 读同一批运行记录（各模型取最新的一次），图写入 `reports/experiments/figures/`，可以直接放进幻灯片。模型图标来自 `reports/assets/model_icons/`。
@@ -273,9 +276,29 @@ uv run python -I scripts/plot_results.py --system kg    # 别的系统，跑完�
 | `exp_cost_<数据集>.png` | token 用量（M）和耗时（min），数值后面直接带单位 |
 | `exp_table.png` | 关键数字总表，各列里最好的数加粗 |
 
+按系统对比（`--compare-systems`）时横轴是系统，只画跑遍了所有评测集的系统；`<模型>` 是 `configs/models.toml` 里的名字。系统的序号和底座圆点取自 `configs/systems.toml`：
+
+| 文件 | 内容 |
+|---|---|
+| `exp_systems_<模型>_accuracy_<数据集>.png`、`_zoom.png` | 各系统的准确率，柱顶是模型图标和一排底座圆点 |
+| `exp_systems_<模型>_fact_check_errors.png` | 各系统的认可错误率和误报率 |
+| `exp_systems_<模型>_cost_<数据集>.png` | 各系统的 token 用量和耗时 |
+| `exp_systems_<模型>_difference.png` | 相邻两个系统之差（后者减前者），正的向上、负的向下，带配对自助法的 95% 置信区间，单位是百分点 |
+| `exp_systems_<模型>_tool_use_<数据集>.png` | 各系统里用到每个工具的题占多少 |
+
+`plot_gnn.py` 读各消融脚本已经写好的结果，不重新评测。其中"层数 × 聚合方式"的 20 个配置在三张图里排法相同：一行是一种指标，一列是一种层数，面板里五根柱子按编码器（聚合方式）的固定先后：
+
+| 文件 | 内容 |
+|---|---|
+| `exp_gnn_qa_ablation.png` | 20 个配置接入系统③后的选择题准确率、认可错误率、误报率；下方说明 `gnn_rank` 被调用了几次 |
+| `exp_gnn_forced.png` | 要求先调用 `gnn_rank` 之后，调用了工具的题占多少、准确率与对照之差（带置信区间） |
+| `exp_gnn_rankers.png` | 选出来的配置上，四种排序（现行打分、GNN 单独、融合、保守的融合）在八种查询上的成绩 |
+| `exp_gnn_ablation.png` | 26 个配置的 GNN 单独排序在八种查询上的平均成绩，虚线是现行打分 |
+| `exp_gnn_hidden.png` | 图谱藏起 10% 症状边后用被藏起来的症状提问的成绩，另加真实题目 |
+
 所有图共用一套样式，定义在 `src/mediagent_gnn/plotting.py`，以后新增的图也用它：`use_report_style()` 设配色和字体，`standard_axes()` 画坐标轴，`gradient_columns()` 画渐变柱和柱顶的数值、图标。以后比较不同的系统时，模型图标下方用一排小圆点表示这个系统具备的能力，角标素材和用法见 `reports/assets/capability_icons/`。
 
-陈述核对图下方的差值说明要用到逐题答案，需要 `runs/` 下还留着这些运行的轨迹，并且评测集此后没有被重新构建过；不具备这个条件时只省略这句话，图照常生成。
+陈述核对图下方的差值说明、按系统对比时的差值图和工具用量图，以及 `plot_gnn.py` 的问答层面和强制调用两组，都要用到逐题答案，需要 `runs/` 下还留着这些运行的轨迹，并且评测集此后没有被重新构建过；不具备这个条件时只省略这些图或这句话，其余的照常生成。
 
 ### 逐题交叉分析
 
