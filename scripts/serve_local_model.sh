@@ -15,10 +15,10 @@
 #     - 后台模式的日志在 runs/local_qwen_vllm.log，进程号写在 runs/local_qwen_vllm.pid。
 #       服务已经在运行时再执行一次，不会重复启动，直接返回。
 #     - 权重用 scripts/download_models.py 下载到 models/Qwen3.5-9B/（不入库），缺了脚本会提示。
-#     - vLLM 装在 conda 环境里（默认 /home/ubuntu/miniconda3/envs/qwen35），不在项目的 uv 环境里。
-#       换了位置就用环境变量 QWEN_VLLM_ENV 指定。
-#     - 这台机器的显卡是共用的: 启动后占用的显存约为"显存总量 × --gpu-memory-utilization"
-#       （默认约 29 GB），用完记得 --stop。
+#     - vLLM 不在项目的 uv 环境里，要单独装一个环境（实测的版本见 README）。按这个顺序找：
+#       环境变量 QWEN_VLLM_ENV 指定的环境根目录；$HOME/miniconda3/envs/qwen35；当前 PATH 里的 vllm。
+#     - 显卡可能是和别人共用的: 启动后占用的显存约为"显存总量 × --gpu-memory-utilization"
+#       （默认 0.6，48 GB 的卡上约 29 GB），用完记得 --stop。
 #     - vLLM 的几个参数照 Qwen3.5 官方模型卡的写法: --language-model-only 只加载语言模型;
 #       --enable-auto-tool-choice 和 --tool-call-parser qwen3_coder 开启原生工具调用，少了它们
 #       check_backend.py 不会通过; --reasoning-parser qwen3 把思考内容单独放进 reasoning_content。
@@ -27,7 +27,8 @@ set -euo pipefail
 
 MODEL_NAME=Qwen3.5-9B # 权重目录 models/<名字>/，也是服务上的模型名
 CONFIG_NAME=local-qwen3-5-9b # configs/models.toml 里对应的配置
-VLLM_ENV=${QWEN_VLLM_ENV:-/home/ubuntu/miniconda3/envs/qwen35}
+VLLM_ENV=${QWEN_VLLM_ENV:-$HOME/miniconda3/envs/qwen35} # vLLM 所在环境的根目录
+VLLM="" # vllm 可执行文件的位置，由 find_vllm 确定
 HOST=127.0.0.1
 PORT=8000
 GPU_MEMORY_UTILIZATION=0.6
@@ -64,15 +65,28 @@ gpu_users() { # 显卡上现在有哪些进程在占显存
     tr '\n' ';' || true
 }
 
+find_vllm() { # 定出 vllm 在哪：默认位置找不到时，退回当前 PATH 上的 vllm；指定过的环境找不到就报错
+  if [[ -x $VLLM_ENV/bin/vllm ]]; then
+    VLLM=$VLLM_ENV/bin/vllm
+    export CUDA_HOME=$VLLM_ENV # CUDA 的工具和库也从 vLLM 所在的环境里找
+  elif [[ -n ${QWEN_VLLM_ENV:-} ]]; then
+    die "找不到 vLLM：$VLLM_ENV/bin/vllm。QWEN_VLLM_ENV 要指向装了 vLLM 的环境根目录"
+  else
+    VLLM=$(command -v vllm || true)
+    [[ -n $VLLM ]] ||
+      die "找不到 vLLM：$HOME/miniconda3/envs/qwen35 下没有，PATH 上也没有。装法见 README，或者用环境变量 QWEN_VLLM_ENV 指定环境根目录"
+    VLLM_ENV=""
+  fi
+}
+
 build_command() { # 实际执行的命令，放在 VLLM 数组里
-  VLLM=("$VLLM_ENV/bin/vllm" serve "$MODEL_DIR" --served-model-name "$MODEL_NAME" --language-model-only
+  VLLM=("$VLLM" serve "$MODEL_DIR" --served-model-name "$MODEL_NAME" --language-model-only
     --reasoning-parser qwen3 --enable-auto-tool-choice --tool-call-parser qwen3_coder
     --max-model-len "$MAX_MODEL_LEN" --gpu-memory-utilization "$GPU_MEMORY_UTILIZATION"
     --host "$HOST" --port "$PORT")
 }
 
 preflight() {
-  [[ -x $VLLM_ENV/bin/vllm ]] || die "找不到 vLLM：$VLLM_ENV/bin/vllm。换过 conda 环境的话，用环境变量 QWEN_VLLM_ENV 指定"
   [[ -f $MODEL_DIR/config.json && -f $MODEL_DIR/model.safetensors.index.json ]] ||
     die "找不到模型权重：$MODEL_DIR。先运行 uv run python -I scripts/download_models.py"
   local part
@@ -131,7 +145,7 @@ start_detached() {
   log "后台启动 vLLM，日志在 $LOG_FILE"
   log "命令：$(printf '%q ' "${VLLM[@]}")"
   # setsid 让服务自成一组：调用这个脚本的那个终端或任务结束时，不会被一并带走
-  CUDA_HOME=$VLLM_ENV setsid nohup "${VLLM[@]}" >"$LOG_FILE" 2>&1 </dev/null &
+  setsid nohup "${VLLM[@]}" >"$LOG_FILE" 2>&1 </dev/null &
   local pid=$!
   echo "$pid" >"$PID_FILE"
 
@@ -170,7 +184,7 @@ start_foreground() {
   trap shutdown INT TERM
   log "前台运行，Ctrl+C 关闭"
   log "命令：$(printf '%q ' "${VLLM[@]}")"
-  CUDA_HOME=$VLLM_ENV "${VLLM[@]}" &
+  "${VLLM[@]}" &
   pid=$!
   echo "$pid" >"$PID_FILE"
   local status=0
@@ -229,6 +243,7 @@ if ((STOP)); then # 放在参数解析之后，--stop --port 8001 这样的写�
   exit 0
 fi
 
+find_vllm
 build_command
 preflight
 if ((FOREGROUND)); then

@@ -46,7 +46,7 @@ PRINT_LOCK = threading.Lock()
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 
 # 同一仓库在两个平台上内容一致（逐个文件核对过，见下方校验表的说明），但各有各的提交号。
-# hf-mirror.com 是 HuggingFace 的国内镜像，偶尔返回 429（请求过多）；huggingface.co 本机直连不通，留作最后的备用。
+# hf-mirror.com 是 HuggingFace 的国内镜像，偶尔返回 429（请求过多）；huggingface.co 直连不通，留作最后的备用。
 MODELSCOPE_BASE = (
     "https://www.modelscope.cn/api/v1/models/{repo}/repo?Revision={revision}&FilePath={path}"
 )

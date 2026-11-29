@@ -70,7 +70,7 @@ uv run python -I scripts/download_data.py --verify-only
 
 几个值得知道的事实（详见 `reports/data_analysis/`）：
 
-- MedQA 官方数据发布在 Google Drive，本机访问不了。ModelScope 上的镜像就是官方的 `data_clean.zip`。
+- MedQA 官方数据发布在 Google Drive，直连访问不了。ModelScope 上的镜像就是官方的 `data_clean.zip`。
 - 官方划分文件是干净的；题库全量文件 `*qbank.jsonl` 里有 2 行含 `NaN`，加载时默认会报错。
 - 大陆测试集里有 379 道题与训练集题干相同，做 few-shot 举例时要避开。
 
@@ -89,7 +89,7 @@ uv run python -I scripts/download_models.py --verify-only
 
 每个文件固定到具体提交并带 sha256。sha256 取自 ModelScope 的 LFS 元数据，权重和 `tokenizer.json` 另与 HuggingFace 的 LFS 元数据核对一致；其余小文件在 HuggingFace 上不经 LFS 存储，用它的 git blob 哈希校验。
 
-用 vLLM 起一个 OpenAI 兼容的服务（本机 conda 环境 `qwen35`）。`scripts/serve_local_model.sh` 把启动、等待就绪和关闭都包好了：
+用 vLLM 起一个 OpenAI 兼容的服务。vLLM 不在项目的 uv 环境里，要单独装一个环境（本仓库实测：Python 3.12，vLLM 0.22.1rc1 开发版、torch 2.11.0，均为 CUDA 12.9 版）。`scripts/serve_local_model.sh` 把启动、等待就绪和关闭都包好了：
 
 ```bash
 scripts/serve_local_model.sh               # 后台启动，等到服务就绪才返回；日志在 runs/local_qwen_vllm.log
@@ -99,8 +99,9 @@ scripts/serve_local_model.sh --foreground  # 在前台运行、直接看日志�
 
 脚本开头写全了说明：服务地址、模型名、怎么判断就绪、有哪些参数。几个要点：
 
-- 启动前会检查权重、conda 环境、显卡和端口；服务已经在运行时直接返回，不会重复启动。权重不在了就回到上面的下载命令。
-- 显卡是共用的：服务占用的显存约为"显存总量 × `--gpu-memory-utilization`"，默认 0.6，实测约 29 GB（其中权重 16.8 GiB、KV 缓存 9 GiB）。用完记得 `--stop`。
+- vLLM 按这个顺序找：环境变量 `QWEN_VLLM_ENV` 指定的环境根目录；`$HOME/miniconda3/envs/qwen35`；当前 PATH 里的 `vllm`（例如已经 `conda activate` 了的环境）。都没有时脚本报错退出，不会启动。
+- 启动前会检查权重、显卡和端口；服务已经在运行时直接返回，不会重复启动。权重不在了就回到上面的下载命令。
+- 显卡可能是和别人共用的，用完记得 `--stop`。服务占用的显存约为"显存总量 × `--gpu-memory-utilization`"，默认 0.6；在一块 48 GB 的显卡上实测约 29 GB（其中权重 16.8 GiB、KV 缓存 9 GiB）。
 - vLLM 的参数照 Qwen3.5 官方模型卡的写法：`--language-model-only` 只加载语言模型、跳过视觉编码器（评测全是文本）；`--enable-auto-tool-choice` 和 `--tool-call-parser qwen3_coder` 开启原生工具调用，少了它们 `check_backend.py` 不会通过；`--reasoning-parser qwen3` 让思考内容单独放在 `reasoning_content` 里。
 - 端口默认 8000，与 `configs/models.toml` 里 `local-qwen3-5-9b` 的 `base_url` 对应，改端口要两处一起改。
 
@@ -198,7 +199,7 @@ uv run python -I scripts/gnn_ablation.py --report-only                  # 不训
 ```
 
 - 默认配置和消融组合都在 `configs/gnn.toml`，每个配置训练一个版本，要改组合只改这一个文件。中断后重跑同一条命令会接着做。
-- 项目根目录的环境里 torch 是 CPU 版，能在 CPU 上训练并且逐位复现，但很慢（一个配置要几十分钟）。显卡环境 `envs/gpu/` 有自己独立的锁文件，装的是 CUDA 12.9 版（约 3.5 GB，从上海交大的 PyTorch 镜像装），日常的 `uv sync` 不会下载它。显卡上浮点累加的顺序不固定，同样的种子两次训练只有很小的差别。
+- 项目根目录的环境里 torch 是 CPU 版，能在 CPU 上训练并且逐位复现，但很慢（一个配置要几十分钟）。显卡环境 `envs/gpu/` 有自己独立的锁文件，装的是 CUDA 12.9 版（约 3.5 GB，从上海交大的 PyTorch 镜像装；需要较新的 NVIDIA 驱动，实测 575.64.03），日常的 `uv sync` 不会下载它。显卡上浮点累加的顺序不固定，同样的种子两次训练只有很小的差别。
 - 训练出来的模型在 `models/gnn/<名字>/`（不入库）：配置、权重、节点向量、检索成绩。系统③用哪个，写在 `configs/systems.toml` 的 `gnn_model`；运行设定里记着模型文件的哈希，换了模型续跑会报错。
 - GNN 有没有用、怎么判断、消融的结果，见 `reports/experiments/gnn_retrieval.md`。
 

@@ -59,7 +59,7 @@ GITHUB_PROXIES = (
 )
 
 # ---- MedQA 官方数据包 data_clean.zip ----
-# 官方发布在 Google Drive（本机不可达）；ModelScope 镜像与之同名，且平台给出了 sha256。
+# 官方发布在 Google Drive（直连不可达）；ModelScope 镜像与之同名，且平台给出了 sha256。
 # SHA256 取自 ModelScope 的 LFS 元数据（X-Linked-ETag）。
 MODELSCOPE_REPO = "AI-ModelScope/med_qa"
 MODELSCOPE_BASE = f"https://www.modelscope.cn/api/v1/datasets/{MODELSCOPE_REPO}/repo"

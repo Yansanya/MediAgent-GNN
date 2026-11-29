@@ -27,11 +27,11 @@ gnn = [
 ]
 
 [tool.uv]
-# 缓存放项目目录内（与 .venv 同在数据盘）：系统盘空间紧张，且同盘才能用硬链接节省空间
+# 缓存放项目目录内（与 .venv 同盘）：同盘才能用硬链接节省空间，也不占系统盘
 cache-dir = ".uv-cache"
 default-groups = ["dev", "gnn"]
 
-# 使用国内 PyPI 镜像（中科大，清华备用）；本机直连官方源很慢
+# 使用国内 PyPI 镜像（中科大，清华备用）；直连官方源很慢
 [[tool.uv.index]]
 name = "ustc"
 url = "https://mirrors.ustc.edu.cn/pypi/simple/"

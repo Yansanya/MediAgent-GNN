@@ -23,7 +23,7 @@ name = "ustc"
 url = "https://mirrors.ustc.edu.cn/pypi/simple/"
 default = true
 
-# torch 用 CUDA 12.9 版（这块显卡的驱动支持到 12.9），从上海交大的 PyTorch 镜像装。
+# torch 用 CUDA 12.9 版（需要较新的 NVIDIA 驱动，实测 575.64.03），从上海交大的 PyTorch 镜像装。
 # 这个索引只给 torch 用。
 [[tool.uv.index]]
 name = "pytorch-cuda"
