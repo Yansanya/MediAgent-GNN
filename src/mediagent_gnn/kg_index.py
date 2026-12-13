@@ -19,7 +19,8 @@ from mediagent_gnn.files import read_jsonl
 from mediagent_gnn.kg import EntityMatcher, normalize_name
 
 KG_DIR = PROJECT_ROOT / "data" / "processed" / "kg"
-VECTORS_FILE = "vectors.npz"
+VECTORS_FILE = "vectors.npz"  # 旧 GNN 加载器使用；保持任务间路径不变
+SEMANTIC_VECTORS_FILE = "semantic_vectors.npz"  # 任务一的多表述语义索引
 
 TYPE_LABELS = {
     "Disease": "疾病",
@@ -51,6 +52,7 @@ TAIL_CHARS = "症病"
 PARTIAL_AT = {"need_check": 8, "has_symptom": 10, "recommand_drug": 10, "common_drug": 4}
 SEMANTIC_MAX_CHARS = 12  # 长句子按语义找短名称不可靠
 SEMANTIC_LIMIT = 3  # 语义层最多给几个候选
+SEMANTIC_EXPANDED_TYPES = ("Symptom",)  # 用户输入是症状；药品/疾病别名保留给精确词典层
 NEAR_IDENTICAL = 0.9  # 包含层已经有结果时，语义相近度不低于这个数的名称也一并给出
 # 名称里的限定词。限定词不同的两个名称是不同的病（「急性阑尾炎」和「慢性阑尾炎」），而嵌入模型
 # 给它们的相近度和真正的同义词一样高，光靠阈值分不开。所以语义层只在限定词相同的名称里找。
@@ -197,6 +199,7 @@ class Match:
     name: str  # 展示名
     kind: str  # 怎么对上的，见 MATCH_LABELS
     score: float | None = None  # 模糊、语义相近时才有
+    matched_form: str | None = None  # 语义检索实际命中的名称、别名或口语表述
 
 
 def clip(text: str, limit: int) -> str:
@@ -283,6 +286,8 @@ class KnowledgeGraph:
         self._embedder = None
         self._vectors: np.ndarray | None = None
         self._vector_ids: list[str] = []
+        self._vector_forms: list[str] = []
+        self._vector_kinds: list[str] = []
         self._rows: dict[str, np.ndarray] = {}
         self._threshold = 0.0
 
@@ -301,10 +306,10 @@ class KnowledgeGraph:
                 for group in load_curation().synonym_groups
             ],
         )
-        if semantic and (directory / VECTORS_FILE).exists():
+        if semantic and (directory / SEMANTIC_VECTORS_FILE).exists():
             from mediagent_gnn.kg_embed import load_vectors
 
-            graph.attach_semantic(*load_vectors(directory / VECTORS_FILE))
+            graph.attach_semantic(*load_vectors(directory / SEMANTIC_VECTORS_FILE))
         return graph
 
     def name_of(self, entity: str) -> str:
@@ -325,6 +330,8 @@ class KnowledgeGraph:
         }
         if match.score is not None:
             item["similarity"] = match.score
+        if match.matched_form is not None and match.matched_form != match.name:
+            item["matched_form"] = match.matched_form
         if entity_type == "Symptom":
             item["n_diseases"] = len(self.diseases_of.get(match.entity, ()))
         return item
@@ -465,10 +472,18 @@ class KnowledgeGraph:
         wanted = qualifiers(key)
         matches = []
         floor = self._threshold if floor is None else floor
-        for entity, score in self.nearest(key, allowed, limit=20, threshold=floor):
+        for entity, score, matched_form, _form_kind in self.nearest(
+            key, allowed, limit=20, threshold=floor
+        ):
             name = self.name_of(entity)
-            if qualifiers(name) == wanted and not contrasting(key, name):
-                matches.append(Match(entity, name, "semantic", round(score, 3)))
+            if (
+                qualifiers(matched_form) == wanted
+                and not contrasting(key, matched_form)
+                and not contrasting(key, name)
+            ):
+                matches.append(
+                    Match(entity, name, "semantic", round(score, 3), matched_form)
+                )
                 if len(matches) >= limit:
                     break
         return matches
@@ -481,8 +496,8 @@ class KnowledgeGraph:
         limit: int = 3,
         threshold: float | None = None,
         exclude: str | None = None,
-    ) -> list[tuple[str, float]]:
-        """和 text 语义最相近的节点，按相近度从高到低。threshold 低于此相近度的不要。"""
+    ) -> list[tuple[str, float, str, str]]:
+        """按表述行检索，再按概念去重，保留每个概念得分最高的表述。"""
         if self._vectors is None or self._embedder is None:
             return []
         allowed = tuple(types) if types else tuple(self._rows)
@@ -496,28 +511,54 @@ class KnowledgeGraph:
         if rows is None or not len(rows):
             return []
         scores = self._vectors[rows] @ self._embedder.embed([text])[0]
-        best = np.argsort(-scores)[: max(limit, 8)]
+        best = np.argsort(-scores)
         result = []
+        seen: set[str] = set()
         for index in best:
             entity = self._vector_ids[rows[index]]
-            if entity == exclude or (threshold is not None and scores[index] < threshold):
+            if entity in seen or entity == exclude:
                 continue
-            result.append((entity, float(scores[index])))
+            if threshold is not None and scores[index] < threshold:
+                break
+            seen.add(entity)
+            row = rows[index]
+            result.append(
+                (
+                    entity,
+                    float(scores[index]),
+                    self._vector_forms[row],
+                    self._vector_kinds[row],
+                )
+            )
             if len(result) >= limit:
                 break
         return result
 
     def attach_semantic(
-        self, embedder, ids: list[str], vectors: np.ndarray, threshold: float
+        self,
+        embedder,
+        ids: list[str],
+        forms: list[str],
+        kinds: list[str],
+        vectors: np.ndarray,
+        threshold: float,
     ) -> None:
-        """装上语义层。vectors 的每一行对应 ids 里的一个节点，已经归一化。"""
+        """装上语义层。每一行是一种表述，并归属到 ids 里的医学概念。"""
+        if not (len(ids) == len(forms) == len(kinds) == len(vectors)):
+            raise ValueError("ids、forms、kinds 和 vectors 的行数必须一致")
         self._embedder = embedder
         self._vector_ids = ids
+        self._vector_forms = forms
+        self._vector_kinds = kinds
         self._vectors = np.ascontiguousarray(vectors, dtype=np.float32)
         self._threshold = threshold
         rows: dict[str, list[int]] = defaultdict(list)
-        for index, entity in enumerate(ids):
-            rows[entity.split(":", 1)[0]].append(index)
+        for index, (entity, kind) in enumerate(zip(ids, kinds, strict=True)):
+            entity_type = entity.split(":", 1)[0]
+            # 药品全名、商品名高度相似，若都参加向量最大值竞争会挤掉正确通用名。
+            # 它们仍在 lexicon 中做精确匹配；只有症状按任务需要扩展语义表述。
+            if kind == "name" or entity_type in SEMANTIC_EXPANDED_TYPES:
+                rows[entity_type].append(index)
         self._rows = {entity_type: np.array(indices) for entity_type, indices in rows.items()}
 
     def synonyms(self, entity: str) -> list[str]:
@@ -632,29 +673,111 @@ class KnowledgeGraph:
                     hits[disease].append(best[1])
         return scores, hits
 
+    def retrieve_candidates(self, symptoms: Sequence[str], *, limit: int = 20) -> dict:
+        """返回供 Agent、GNN 和评测共用的结构化疾病候选与可追溯证据。
+
+        排序与 screen 完全相同；这个内部接口不受 LLM 工具展示上限约束。
+        """
+        resolved, unmatched, groups = self.resolve(symptoms)
+        scores, _ = self.weigh(groups)
+        ranked = sorted(scores, key=lambda d: (-scores[d], self.symptom_count.get(d, 0), d))
+
+        structured_symptoms = []
+        for item, group in zip(resolved, groups, strict=True):
+            matched_by = item.get("matched_by", MATCH_LABELS["name"])
+            structured_symptoms.append(
+                {
+                    "query": item["query"],
+                    "matches": [
+                        {
+                            "symptom_id": symptom,
+                            "symptom": name,
+                            "matched_by": matched_by,
+                        }
+                        for symptom, name in group
+                    ],
+                }
+            )
+
+        candidates = []
+        for rank, disease in enumerate(ranked[: max(limit, 0)], start=1):
+            evidence = []
+            for group in groups:
+                weighted = []
+                for symptom, name in group:
+                    if disease in self.diseases_of.get(symptom, ()):
+                        factor, relation = 1.0, "has_symptom"
+                    elif disease in self.diseases_of_part.get(symptom, ()):
+                        factor, relation = PART_WEIGHT, "has_symptom_part"
+                    else:
+                        factor, relation = 0.0, ""
+                    weighted.append(
+                        (self.idf.get(symptom, 0.0) * factor, symptom, name, relation)
+                    )
+                best = max(weighted)
+                if best[0] > 0:
+                    _, symptom, name, relation = best
+                    evidence.append(
+                        {
+                            "symptom_id": symptom,
+                            "symptom": name,
+                            "relation": relation,
+                            "evidence_id": f"{disease}|{relation}|{symptom}",
+                        }
+                    )
+            candidates.append(
+                {
+                    "disease_id": disease,
+                    "disease": self.name_of(disease),
+                    "kg_score": round(scores[disease], 2),
+                    "rank": rank,
+                    "n_symptoms": self.symptom_count.get(disease, 0),
+                    "evidence": evidence,
+                }
+            )
+
+        return {
+            "status": "found" if scores else "insufficient",
+            "symptoms": structured_symptoms,
+            "unmatched": unmatched,
+            "candidates": candidates,
+            "n_candidates": len(scores),
+        }
+
     def screen(self, symptoms: Sequence[str], *, limit: int = 5) -> dict:
         """根据一组说法筛查可能的疾病：先把说法对到症状，再按命中的症状给疾病打分。
 
         分数是命中症状的权重之和，越少见的症状权重越高，间接关联的症状算半个；
         并列时症状少的疾病排前面（它的症状被覆盖得更全）。
         """
-        resolved, unmatched, groups = self.resolve(symptoms)
-        scores, hits = self.weigh(groups)
-        ranked = sorted(scores, key=lambda d: (-scores[d], self.symptom_count.get(d, 0), d))
-        result: dict = {"symptoms": resolved}
-        if unmatched:
-            result["unmatched"] = unmatched
+        detailed = self.retrieve_candidates(symptoms, limit=limit)
+        result: dict = {
+            "symptoms": [
+                {
+                    "query": item["query"],
+                    "matched": [match["symptom"] for match in item["matches"]],
+                    **(
+                        {"matched_by": item["matches"][0]["matched_by"]}
+                        if item["matches"][0]["matched_by"] != MATCH_LABELS["name"]
+                        else {}
+                    ),
+                }
+                for item in detailed["symptoms"]
+            ]
+        }
+        if detailed["unmatched"]:
+            result["unmatched"] = detailed["unmatched"]
         result["candidates"] = [
             {
-                "disease": self.name_of(disease),
-                "matched": hits[disease],
-                "score": round(scores[disease], 2),
-                "n_symptoms": self.symptom_count.get(disease, 0),
+                "disease": candidate["disease"],
+                "matched": [evidence["symptom"] for evidence in candidate["evidence"]],
+                "score": candidate["kg_score"],
+                "n_symptoms": candidate["n_symptoms"],
             }
-            for disease in ranked[:limit]
+            for candidate in detailed["candidates"]
         ]
-        result["n_candidates"] = len(scores)
-        if not scores:
+        result["n_candidates"] = detailed["n_candidates"]
+        if detailed["status"] == "insufficient":
             result["note"] = "这些说法都没有对上图谱里的症状，无法筛查。" + NOT_FOUND_NOTE
         return result
 

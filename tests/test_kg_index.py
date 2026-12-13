@@ -5,6 +5,7 @@ from __future__ import annotations
 import math
 
 import numpy as np
+import pytest
 
 from mediagent_gnn.kg_index import (
     KnowledgeGraph,
@@ -138,6 +139,8 @@ DIRECTIONS = {
 def graph_with_semantic_layer(threshold: float = 0.8) -> KnowledgeGraph:
     graph = tiny_graph()
     ids = sorted(graph.nodes)
+    forms = [graph.name_of(entity) for entity in ids]
+    kinds = ["name"] * len(ids)
     vectors = np.array([DIRECTIONS.get(entity, OTHER) for entity in ids], dtype=np.float32)
     embedder = FakeEmbedder(
         {
@@ -150,7 +153,7 @@ def graph_with_semantic_layer(threshold: float = 0.8) -> KnowledgeGraph:
             "太长的一个说法不会有结果吧": [1, 0, 0, 0],
         }
     )
-    graph.attach_semantic(embedder, ids, vectors, threshold)
+    graph.attach_semantic(embedder, ids, forms, kinds, vectors, threshold)
     return graph
 
 
@@ -240,6 +243,27 @@ def test_semantic_layer_only_when_the_text_layers_fail():
     assert found(graph, "百日咳", ("Disease",)) == [("百日咳", "name", None)]
     # 关掉语义层就都没有了
     assert graph.find("心室扑动", ("Disease",), semantic=False) == []
+
+
+def test_symptom_semantic_rows_are_aggregated_by_concept_and_keep_the_best_surface():
+    graph = tiny_graph()
+    embedder = FakeEmbedder({"没精神": [1, 0, 0, 0]})
+    ids = ["Symptom:乏力", "Symptom:乏力", "Symptom:无力"]
+    forms = ["乏力", "没劲", "无力"]
+    kinds = ["name", "colloquial", "name"]
+    vectors = np.array(
+        [[0.8, 0.6, 0, 0], [1, 0, 0, 0], [0.9, 0.1, 0, 0]], dtype=np.float32
+    )
+    graph.attach_semantic(embedder, ids, forms, kinds, vectors, 0.0)
+
+    assert graph.nearest("没精神", ("Symptom",), limit=3) == [
+        ("Symptom:乏力", 1.0, "没劲", "colloquial"),
+        ("Symptom:无力", pytest.approx(0.9), "无力", "name"),
+    ]
+    match = graph.find("没精神", ("Symptom",))[0]
+    assert match.entity == "Symptom:乏力"
+    assert match.matched_form == "没劲"
+    assert graph.entry(match)["matched_form"] == "没劲"
 
 
 def test_without_a_semantic_layer_nothing_is_matched_semantically():
@@ -392,3 +416,33 @@ def test_screen_uses_the_semantic_layer_for_unmatched_phrases():
     assert result.get("unmatched", []) == []
     assert result["symptoms"][0]["matched_by"] == "语义相近"
     assert "note" not in result
+
+
+def test_retrieve_candidates_returns_stable_entity_ids_and_evidence_paths():
+    graph = tiny_graph()
+    result = graph.retrieve_candidates(["肚子疼"], limit=20)
+
+    assert result["status"] == "found"
+    assert result["symptoms"] == [
+        {
+            "query": "肚子疼",
+            "matches": [
+                {
+                    "symptom_id": "Symptom:腹痛",
+                    "symptom": "腹痛",
+                    "matched_by": "口语说法",
+                }
+            ],
+        }
+    ]
+    first = result["candidates"][0]
+    assert first["disease_id"] == "Disease:急性阑尾炎"
+    assert first["rank"] == 1
+    assert first["evidence"] == [
+        {
+            "symptom_id": "Symptom:腹痛",
+            "symptom": "腹痛",
+            "relation": "has_symptom",
+            "evidence_id": "Disease:急性阑尾炎|has_symptom|Symptom:腹痛",
+        }
+    ]

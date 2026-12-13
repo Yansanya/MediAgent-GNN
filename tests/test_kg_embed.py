@@ -14,6 +14,7 @@ from mediagent_gnn.kg_embed import (
     OnnxEmbedder,
     load_vectors,
     save_vectors,
+    surface_rows,
 )
 
 MODEL_DIR = PROJECT_ROOT / EMBED_MODEL["dir"]
@@ -47,6 +48,30 @@ def test_synonyms_are_closer_than_unrelated_names():
     assert near > far
 
 
+def test_surface_rows_index_every_supported_form_once_and_skip_truncated_nodes():
+    nodes = {
+        "Disease:甲": {"name": "甲病", "flags": set()},
+        "Symptom:乙": {"name": "乙症状", "flags": set()},
+        "Disease:截断": {"name": "截断病", "flags": {"truncated"}},
+    }
+    lexicon = {
+        "甲病": [
+            {"id": "Disease:甲", "kind": "name"},
+            {"id": "Disease:甲", "kind": "alias"},
+        ],
+        "甲疾": [{"id": "Disease:甲", "kind": "alias"}],
+        "口语乙": [{"id": "Symptom:乙", "kind": "colloquial"}],
+        "截断病": [{"id": "Disease:截断", "kind": "name"}],
+        "不存在": [{"id": "Disease:不存在", "kind": "alias"}],
+    }
+
+    assert surface_rows(nodes, lexicon) == [
+        ("口语乙", "Symptom:乙", "colloquial"),
+        ("甲疾", "Disease:甲", "alias"),
+        ("甲病", "Disease:甲", "name"),
+    ]
+
+
 def test_vectors_file_round_trip_without_the_model(tmp_path, monkeypatch):
     # load_vectors 会建一个嵌入模型；这里换成假的，免得依赖模型文件
     class FakeEmbedder:
@@ -58,21 +83,32 @@ def test_vectors_file_round_trip_without_the_model(tmp_path, monkeypatch):
     save_vectors(
         path,
         ["Disease:甲", "Symptom:乙"],
+        ["甲疾", "口语乙"],
+        ["alias", "colloquial"],
         np.eye(2, dtype=np.float32),
         {"format": VECTOR_FORMAT, "model_dir": "models/somewhere", "n": 2},
     )
-    embedder, ids, vectors, threshold = load_vectors(path)
+    embedder, ids, forms, kinds, vectors, threshold = load_vectors(path)
     assert (
         isinstance(embedder, FakeEmbedder)
         and embedder.model_dir == PROJECT_ROOT / "models/somewhere"
     )
     assert ids == ["Disease:甲", "Symptom:乙"]
+    assert forms == ["甲疾", "口语乙"]
+    assert kinds == ["alias", "colloquial"]
     assert np.array_equal(vectors, np.eye(2, dtype=np.float32))
     assert threshold == SEMANTIC_THRESHOLD
 
 
 def test_vectors_file_of_an_old_format_is_refused(tmp_path):
     path = tmp_path / "vectors.npz"
-    save_vectors(path, ["Disease:甲"], np.eye(1, dtype=np.float32), {"format": 0})
+    save_vectors(
+        path,
+        ["Disease:甲"],
+        ["甲病"],
+        ["name"],
+        np.eye(1, dtype=np.float32),
+        {"format": 0},
+    )
     with pytest.raises(ValueError, match="旧格式"):
         load_vectors(path)

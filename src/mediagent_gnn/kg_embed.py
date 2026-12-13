@@ -21,12 +21,40 @@ EMBED_MODEL = {
     "revision": "71e50dc531959f9e04ebf190ea25b00261a0a186",
     "dir": Path("models/bge-base-zh-v1.5-onnx"),  # 相对项目根目录
 }
-VECTOR_FILE = "vectors.npz"
+VECTOR_FILE = "semantic_vectors.npz"
 WEIGHT_FILE = Path("onnx/model.onnx")  # 模型目录下的相对路径
-VECTOR_FORMAT = 1  # 向量文件里保存了什么、怎么算的，变了就重新生成
+VECTOR_FORMAT = 2  # v2 同时保存概念 ID、命中的表述及其来源类型
 # 语义相近度不低于这个值才算对上。数值由 scripts/kg_embeddings.py evaluate 在验证集上定，
 # 原则是宁可漏掉、不可配错。
 SEMANTIC_THRESHOLD = 0.80
+
+_KIND_PRIORITY = {"name": 0, "alias": 1, "colloquial": 2}
+
+
+def surface_rows(nodes: dict, lexicon: dict) -> list[tuple[str, str, str]]:
+    """把词典整理成稳定的 (表述, 概念ID, 表述类型) 行。
+
+    同一个表述可以指向不同概念；同一 (表述, 概念) 若由多条来源产生，保留
+    证据更直接的类型。截断节点和不存在的节点不进入语义索引。
+    """
+    selected: dict[tuple[str, str], str] = {}
+    for form, entries in lexicon.items():
+        for entry in entries:
+            entity = str(entry["id"])
+            node = nodes.get(entity)
+            if node is None or "truncated" in node.get("flags", ()):
+                continue
+            kind = str(entry["kind"])
+            key = (str(form), entity)
+            previous = selected.get(key)
+            if previous is None or _KIND_PRIORITY.get(kind, 99) < _KIND_PRIORITY.get(
+                previous, 99
+            ):
+                selected[key] = kind
+    return [
+        (form, entity, selected[(form, entity)])
+        for form, entity in sorted(selected)
+    ]
 
 
 class OnnxEmbedder:
@@ -72,11 +100,22 @@ class OnnxEmbedder:
         return matrix / np.linalg.norm(matrix, axis=1, keepdims=True)
 
 
-def save_vectors(path: Path, ids: list[str], vectors: np.ndarray, meta: dict) -> None:
+def save_vectors(
+    path: Path,
+    ids: list[str],
+    forms: list[str],
+    kinds: list[str],
+    vectors: np.ndarray,
+    meta: dict,
+) -> None:
+    if not (len(ids) == len(forms) == len(kinds) == len(vectors)):
+        raise ValueError("ids、forms、kinds 和 vectors 的行数必须一致")
     path.parent.mkdir(parents=True, exist_ok=True)
     np.savez(
         path,
         ids=np.array(ids),
+        forms=np.array(forms),
+        kinds=np.array(kinds),
         vectors=np.asarray(vectors, dtype=np.float32),
         meta=np.array(json.dumps(meta, ensure_ascii=False)),
     )
@@ -84,13 +123,15 @@ def save_vectors(path: Path, ids: list[str], vectors: np.ndarray, meta: dict) ->
 
 def load_vectors(
     path: Path, *, threads: int = 1
-) -> tuple[OnnxEmbedder, list[str], np.ndarray, float]:
-    """读回算好的向量。返回 (嵌入模型, 节点ID, 向量, 阈值)。"""
+) -> tuple[OnnxEmbedder, list[str], list[str], list[str], np.ndarray, float]:
+    """读回算好的表述向量及其概念归属和来源。"""
     with np.load(path, allow_pickle=False) as data:
         meta = json.loads(str(data["meta"]))
         ids = [str(item) for item in data["ids"]]
+        forms = [str(item) for item in data["forms"]]
+        kinds = [str(item) for item in data["kinds"]]
         vectors = np.array(data["vectors"], dtype=np.float32)
     if meta.get("format") != VECTOR_FORMAT:
         raise ValueError(f"{path} 是旧格式的向量文件，请重新运行 scripts/kg_embeddings.py build")
     embedder = OnnxEmbedder(PROJECT_ROOT / meta["model_dir"], threads=threads)
-    return embedder, ids, vectors, SEMANTIC_THRESHOLD
+    return embedder, ids, forms, kinds, vectors, SEMANTIC_THRESHOLD

@@ -6,7 +6,7 @@
     uv run python -I scripts/kg_embeddings.py build [--threads N]
 
 模型是智源 bge-base-zh-v1.5 的 ONNX 版本，从国内镜像 hf-mirror.com 下载，固定到一个提交、
-逐文件校验，放在 models/bge-base-zh-v1.5-onnx/（不入库）。向量写在 data/processed/kg/vectors.npz
+逐文件校验，放在 models/bge-base-zh-v1.5-onnx/（不入库）。向量写在 data/processed/kg/semantic_vectors.npz
 （不入库），只在重建图谱或换模型时需要重算。模型的效果检验见 scripts/analyze_embeddings.py。
 """
 
@@ -29,6 +29,7 @@ from mediagent_gnn.kg_embed import (
     VECTOR_FORMAT,
     OnnxEmbedder,
     save_vectors,
+    surface_rows,
 )
 from mediagent_gnn.kg_index import KG_DIR, KnowledgeGraph
 
@@ -135,16 +136,20 @@ def build(*, threads: int) -> int:
         raise SystemExit(f"{weight} 校验不通过：{'；'.join(found)}，加 --force 重新下载")
 
     graph = KnowledgeGraph.load(semantic=False)
-    # 被截断的名称不进词典，也不进语义层：没人会带着省略号去查
-    ids = sorted(entity for entity, node in graph.nodes.items() if "truncated" not in node["flags"])
+    # 一行是一种可检索表述，并通过稳定 ID 归属于医学概念。这样别名和人工整理的口语说法
+    # 也能参与候选生成；检索时再按概念聚合，避免同一疾病占多个名额。
+    rows = surface_rows(graph.nodes, graph.lexicon)
+    forms = [form for form, _entity, _kind in rows]
+    ids = [entity for _form, entity, _kind in rows]
+    kinds = [kind for _form, _entity, kind in rows]
     embedder = OnnxEmbedder(model_dir, threads=threads)
     started = time.monotonic()
     blocks = []
-    for start in range(0, len(ids), 2000):
-        block = ids[start : start + 2000]
-        blocks.append(embedder.embed([graph.name_of(entity) for entity in block], batch_size=256))
+    for start in range(0, len(forms), 2000):
+        block = forms[start : start + 2000]
+        blocks.append(embedder.embed(block, batch_size=256))
         print(
-            f"  已算 {min(start + 2000, len(ids)):,}/{len(ids):,}，"
+            f"  已算 {min(start + 2000, len(forms)):,}/{len(forms):,}，"
             f"用时 {time.monotonic() - started:.0f}s",
             flush=True,
         )
@@ -157,15 +162,19 @@ def build(*, threads: int) -> int:
         "revision": EMBED_MODEL["revision"],
         "model_dir": EMBED_MODEL["dir"].as_posix(),
         "model_sha256": file_sha256(weight),
-        "pooling": "每个名称第一个位置的向量，归一化",
+        "pooling": "每种概念表述第一个位置的向量，归一化；检索后按概念ID聚合",
         "kg_inputs": kg_meta["inputs"],
-        "n": len(ids),
+        "n": len(forms),
+        "n_forms": len(forms),
+        "n_concepts": len(set(ids)),
+        "form_kinds": {kind: kinds.count(kind) for kind in sorted(set(kinds))},
         "dim": int(vectors.shape[1]),
     }
     out_file = KG_DIR / VECTOR_FILE
-    save_vectors(out_file, ids, vectors, meta)
+    save_vectors(out_file, ids, forms, kinds, vectors, meta)
     print(
-        f"向量文件：{out_file}，{len(ids):,} 个名称 × {vectors.shape[1]} 维，"
+        f"向量文件：{out_file}，{len(forms):,} 种表述 / {len(set(ids)):,} 个概念 "
+        f"× {vectors.shape[1]} 维，"
         f"用时 {time.monotonic() - started:.0f}s"
     )
     return 0

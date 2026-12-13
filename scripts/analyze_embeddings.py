@@ -265,7 +265,20 @@ def main() -> int:
     args = parser.parse_args()
 
     graph = KnowledgeGraph.load(semantic=False)
-    embedder, ids, vectors, _ = load_vectors(KG_DIR / VECTOR_FILE, threads=8)
+    embedder, all_ids, forms, kinds, all_vectors, _ = load_vectors(
+        KG_DIR / VECTOR_FILE, threads=8
+    )
+    # 这份旧分析比较节点规范名之间的距离；v2 向量文件还含别名和口语表述，
+    # 因此明确取规范名行，避免同一概念的多行覆盖 Bench 的实体索引。
+    canonical = [
+        index
+        for index, (entity, form, kind) in enumerate(
+            zip(all_ids, forms, kinds, strict=True)
+        )
+        if kind == "name" and form == graph.name_of(entity)
+    ]
+    ids = [all_ids[index] for index in canonical]
+    vectors = all_vectors[canonical]
     bench = Bench(graph, embedder, ids, vectors)
 
     positives = positive_pairs(graph)
